@@ -3051,6 +3051,7 @@ async function renderDayPanel(ds) {
       const setStr = doneSets.map(s=>{
         if(ex.setType==='bodyweight'||s.bw) return `BW${s.w?'+'+s.w+'lb':''}×${s.r}`;
         if(ex.setType==='assisted'||s.assisted) return `-${s.w}lb×${s.r}`;
+        if(ex.setType==='height'||s.height) return `${s.w}"×${s.r}`;
         return `${s.w}lb×${s.r}`;
       }).join(' · ');
       return `<div style="padding:3px 0">
@@ -3115,7 +3116,7 @@ async function renderDayPanel(ds) {
       const reps = typeof ex === 'object' && ex.reps ? ex.reps : '';
       const setType = typeof ex === 'object' ? (ex.setType||'weight') : 'weight';
       const target = (sets && reps) ? `${sets}×${reps}` : '';
-      const typeLabel = setType === 'bodyweight' ? 'Bodyweight' : setType === 'assisted' ? 'Assisted' : '';
+      const typeLabel = setType === 'bodyweight' ? 'Bodyweight' : setType === 'assisted' ? 'Assisted' : setType === 'height' ? 'Box Height' : '';
       const cues = getFormCues(name);
       const uid = `prev-ex-${section}-${idx}`;
 
@@ -3510,11 +3511,11 @@ async function loadPrevNotes(dayName) {
 
 function getPrevBest(name) {
   const sessions = _prevCache[name] || [];
-  let best = 0;
+  let best = 0, bestIsHeight = false;
   sessions.forEach(s => (s.sets||[]).filter(st=>st.done&&st.w).forEach(st => {
-    if (parseFloat(st.w) > best) best = parseFloat(st.w);
+    if (parseFloat(st.w) > best) { best = parseFloat(st.w); bestIsHeight = !!st.height; }
   }));
-  return best > 0 ? `${best}lb` : null;
+  return best > 0 ? `${best}${bestIsHeight ? 'in' : 'lb'}` : null;
 }
 
 function getPrevSetResult(name, setIdx) {
@@ -3522,7 +3523,7 @@ function getPrevSetResult(name, setIdx) {
   for (const s of sessions) {
     const set = (s.sets||[])[setIdx];
     if (set && set.done && (set.w || set.bw) && set.r) {
-      return set.bw ? `BW+${set.w||0}×${set.r}` : `${set.w}×${set.r}`;
+      return set.bw ? `BW+${set.w||0}×${set.r}` : set.height ? `${set.w}"×${set.r}` : `${set.w}×${set.r}`;
     }
   }
   return null;
@@ -3619,6 +3620,7 @@ function getProgressionSuggestion(name, setIdx, targetReps) {
 const CARDIO_NAME_RE = /\b(running|rowing|biking|cycling|cardio|swimming|walking|jogging|sprinting)\b|^row\b|^run\b|^swim\b|^walk\b|^bike\b/i;
 const CARRY_NAME_RE  = /carry|sled push|sled pull|yoke|prowler|farmer/i;
 const BW_NAME_RE      = /push.?up|pull.?up|chin.?up|\bdip\b|muscle.?up|handstand|sit.?up|v.?up|crunch|leg raise|knee raise|toes.?to.?bar|\bplank\b|hollow|air squat/i;
+const HEIGHT_NAME_RE  = /box jump|box step.?up/i;
 
 function plannedExToLogEx(entry, section) {
   const name = typeof entry === 'string' ? entry : (entry?.name || '');
@@ -3635,15 +3637,16 @@ function plannedExToLogEx(entry, section) {
 
   const targetSets = (obj && obj.sets) ? (parseInt(obj.sets) || 3) : 3;
   const targetReps = obj ? (obj.reps || '') : '';
-  const detectedBW = libType === 'bodyweight' || BW_NAME_RE.test(name);
-  const setType = (obj && obj.setType) ? obj.setType : (detectedBW ? 'bodyweight' : 'weight');
-  const bw = setType === 'bodyweight', assisted = setType === 'assisted';
+  const detectedBW     = libType === 'bodyweight' || (!libType && BW_NAME_RE.test(name));
+  const detectedHeight = libType === 'height'     || (!libType && HEIGHT_NAME_RE.test(name));
+  const setType = (obj && obj.setType) ? obj.setType : (detectedHeight ? 'height' : detectedBW ? 'bodyweight' : 'weight');
+  const bw = setType === 'bodyweight', assisted = setType === 'assisted', height = setType === 'height';
 
   return {
     name, type:'strength', section, setType, targetSets, targetReps,
     pct:    (obj && obj.pct)    || '',
     pctRef: (obj && obj.pctRef) || '',
-    sets:   Array.from({ length: targetSets }, () => ({ w:'', r:'', bw, assisted, done:false })),
+    sets:   Array.from({ length: targetSets }, () => ({ w:'', r:'', bw, assisted, height, done:false })),
     expanded:false,
   };
 }
@@ -3736,7 +3739,7 @@ async function editLog(ds, id) {
           ...ex,
           targetSets, targetReps: match.reps||null,
           sets: needsSetRows
-            ? Array.from({length:targetSets}, () => ({w:'', r:'', bw: ex.setType==='bodyweight', assisted: ex.setType==='assisted', done:false}))
+            ? Array.from({length:targetSets}, () => ({w:'', r:'', bw: ex.setType==='bodyweight', assisted: ex.setType==='assisted', height: ex.setType==='height', done:false}))
             : ex.sets
         };
       }
@@ -3908,6 +3911,7 @@ function buildSimpleInner(ex,ei){
 function buildStrengthInner(ex,ei){
   const isBW = ex.setType==='bodyweight';
   const isAssisted = ex.setType==='assisted';
+  const isHeight = ex.setType==='height';
   const targetHint = ex.targetSets && ex.targetReps
     ? `<div style="display:inline-flex;align-items:center;gap:6px;background:var(--orange-dim);border:1px solid var(--orange-mid);border-radius:5px;padding:4px 10px;margin-bottom:10px">
         <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--orange)">Target</span>
@@ -3915,15 +3919,16 @@ function buildStrengthInner(ex,ei){
       </div>`
     : '';
   const typeToggle=`<div class="set-type-toggle">
-    <button class="set-type-btn ${!isBW&&!isAssisted?'active':''}" onclick="setExType(${ei},'weight')">Weight</button>
+    <button class="set-type-btn ${!isBW&&!isAssisted&&!isHeight?'active':''}" onclick="setExType(${ei},'weight')">Weight</button>
     <button class="set-type-btn ${isBW?'active':''}" onclick="setExType(${ei},'bodyweight')">Bodyweight</button>
     <button class="set-type-btn ${isAssisted?'active':''}" onclick="setExType(${ei},'assisted')">Assisted</button>
+    <button class="set-type-btn ${isHeight?'active':''}" onclick="setExType(${ei},'height')">Box Height</button>
   </div>`;
   // Ad-hoc "% of max" picker — set a percentage + reference lift on the fly, resolves
   // the same way a programmed % set does. Defaults the reference to the exercise's own
   // name when it matches one of the six, until the user picks otherwise.
   const effRef = ex.pctRef != null ? ex.pctRef : (PCT_LIFTS.includes(ex.name) ? ex.name : '');
-  const pctPicker = (!isBW && !isAssisted) ? `<div style="display:flex;gap:6px;align-items:center;margin:4px 0 10px;font-size:11px;color:var(--text-muted)">
+  const pctPicker = (!isBW && !isAssisted && !isHeight) ? `<div style="display:flex;gap:6px;align-items:center;margin:4px 0 10px;font-size:11px;color:var(--text-muted)">
     <span style="font-weight:700">% of max</span>
     <select class="ex-pctref" onchange="setExPct(${ei})" style="font-size:11px;padding:3px 6px;max-width:160px">
       <option value="">— none —</option>
@@ -3951,13 +3956,13 @@ function buildStrengthInner(ex,ei){
           <span style="font-size:13px;font-weight:800;font-family:var(--mono);color:var(--orange)">${pr.w} lb</span>
         </div>`;
         })();
-  const colHeader = isBW ? 'BW +lb' : isAssisted ? 'Assist lb' : 'Weight';
+  const colHeader = isBW ? 'BW +lb' : isAssisted ? 'Assist lb' : isHeight ? 'Height (in)' : 'Weight';
   const rows=(ex.sets||[]).map((s,si)=>{
     const prev=getPrevSetResult(ex.name,si);
     const suggestion = (!s.w && !s.r) ? getProgressionSuggestion(ex.name, si, ex.targetReps) : null;
     const wPlaceholder = suggestion && suggestion.w > 0
       ? `${suggestion.w}${suggestion.isIncrease?' ↑':''}`
-      : (suggestion?.bw ? 'BW' : isBW ? 'BW' : 'lb');
+      : (suggestion?.bw ? 'BW' : isBW ? 'BW' : isHeight ? '24' : 'lb');
     const rPlaceholder = suggestion && suggestion.r > 0 ? `${suggestion.r}` : 'reps';
     let weightCell;
     if (isBW) {
@@ -3978,6 +3983,16 @@ function buildStrengthInner(ex,ei){
             oninput="syncSet(${ei},${si},'w',this.value)" onfocus="this.select()"
             onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('tr').querySelector('input:nth-of-type(2)')?.focus()}"
             min="0" step="5" inputmode="numeric" style="width:52px;border-color:var(--purple)" title="Assistance weight (counterbalance)">
+        </div>
+      </td>`;
+    } else if (isHeight) {
+      weightCell = `<td>
+        <div style="display:flex;align-items:center;gap:2px">
+          <input class="set-row-input" type="number" placeholder="${wPlaceholder}" value="${s.w||''}"
+            oninput="syncSet(${ei},${si},'w',this.value)" onfocus="this.select()"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('tr').querySelector('input:nth-of-type(2)')?.focus()}"
+            min="0" step="1" inputmode="numeric" style="width:52px" title="Box height, in inches">
+          <span style="font-size:11px;color:var(--text-muted);font-weight:700">in</span>
         </div>
       </td>`;
     } else {
@@ -4089,7 +4104,7 @@ function setExType(ei, type) {
   const ex = _logExercises[ei];
   if (!ex) return;
   ex.setType = type;
-  ex.sets = ex.sets.map(s=>({...s, bw: type==='bodyweight', assisted: type==='assisted'}));
+  ex.sets = ex.sets.map(s=>({...s, bw: type==='bodyweight', assisted: type==='assisted', height: type==='height'}));
   const block = document.getElementById(`ex-block-${ei}`);
   if (block) block.outerHTML = buildExBlock(ex, ei);
 }
@@ -4204,11 +4219,13 @@ function addExercise(){
   const isCardio = libType==='cardio' || (!libType && CARDIO_NAME_RE.test(name));
   const isCarry = libType==='carry' || (!libType && CARRY_NAME_RE.test(name));
   const isBW = libType==='bodyweight' || (!libType && BW_NAME_RE.test(name));
+  const isHeight = libType==='height' || (!libType && HEIGHT_NAME_RE.test(name));
+  const newSetType = isHeight ? 'height' : isBW ? 'bodyweight' : 'weight';
   _logExercises.forEach(e=>e.expanded=false);
   const newEx = isCardio ? {name,type:'cardio',section:'main',cardio:{dist:'',pace:'',dur:'',done:false},expanded:true}
     : isCarry ? {name,type:'carry',section:'main',carry:{weight:'',dist:'',sets:'3',done:false},expanded:true}
-    : {name,type:'strength',section:'main',setType:isBW?'bodyweight':'weight',
-       sets:[{w:'',r:'',bw:isBW,done:false},{w:'',r:'',bw:isBW,done:false},{w:'',r:'',bw:isBW,done:false}],expanded:true};
+    : {name,type:'strength',section:'main',setType:newSetType,
+       sets:[{w:'',r:'',bw:isBW,height:isHeight,done:false},{w:'',r:'',bw:isBW,height:isHeight,done:false},{w:'',r:'',bw:isBW,height:isHeight,done:false}],expanded:true};
   _logExercises.push(newEx);
   inp.value=''; saveDraft(); renderLogModal();
 }
@@ -4245,14 +4262,16 @@ async function saveLog(){
     if(ex.type==='strength'){
       const done=(ex.sets||[]).filter(s=>s.done&&s.w&&s.r);
       totalSets += done.length;
-      done.forEach(s=>{ totalVol += parseFloat(s.w)*parseInt(s.r); });
+      const isHeightEx = ex.setType==='height';
+      if (!isHeightEx) done.forEach(s=>{ totalVol += parseFloat(s.w)*parseInt(s.r); }); // box height isn't a weight — keep it out of total volume
       if(done.length){
         const maxW=Math.max(...done.map(s=>parseFloat(s.w)));
-        summaryParts.push(`${ex.name}: ${done.length}×${maxW}lb`);
+        const unit = isHeightEx ? 'in' : 'lb';
+        summaryParts.push(`${ex.name}: ${done.length}×${maxW}${unit}`);
         // Check if this is a PR
         const prevBest = parseFloat(getPrevBest(ex.name))||0;
-        if(maxW > prevBest){ newPRs.push(`${ex.name}: ${maxW}lb`); }
-        autoSavePR(ex.name,maxW,'lb');
+        if(maxW > prevBest){ newPRs.push(`${ex.name}: ${maxW}${unit}`); }
+        autoSavePR(ex.name,maxW,unit);
       }
     } else if(ex.type==='cardio'&&ex.cardio?.dist){
       totalDist += parseFloat(ex.cardio.dist)||0;
@@ -4263,6 +4282,7 @@ async function saveLog(){
   const payload={user_id:currentUser.id,date:_logDate,day_name:dayName,
     exercises:_logExercises.map(ex=>({
       name:ex.name, type:ex.type, section:ex.section||'main',
+      setType:ex.type==='strength'?(ex.setType||undefined):undefined,
       sets:ex.type==='strength'?(ex.sets||[]).filter(s=>s.w||s.r).map(s=>({...s})):null,
       cardio:ex.type==='cardio'?{...ex.cardio}:null,
       carry:ex.type==='carry'?{...ex.carry, unit:_carryUnit||'ft'}:null,
@@ -7894,6 +7914,7 @@ async function renderHistory() {
     body.innerHTML = items.map(w => {
       const totalSets = (w.exercises||[]).reduce((n,ex)=>n+((ex.sets||[]).filter(s=>s.done).length),0);
       const totalVol  = (w.exercises||[]).reduce((n,ex)=>{
+        if (ex.setType==='height') return n; // box height isn't a weight — keep it out of total volume
         return n + (ex.sets||[]).filter(s=>s.done&&s.w&&s.r).reduce((v,s)=>v+parseFloat(s.w)*parseInt(s.r),0);
       },0);
       const cardioEx = (w.exercises||[]).filter(e=>e.type==='cardio'&&e.cardio?.dist);
@@ -7905,9 +7926,10 @@ async function renderHistory() {
         }
         const done=(ex.sets||[]).filter(s=>s.done&&s.w&&s.r);
         if(!done.length) return `<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:var(--gray-600)">${ex.name}</div><div style="font-size:11.5px;color:var(--gray-400)">No sets</div></div>`;
+        const unit = ex.setType==='height' ? '"' : 'lb';
         return `<div style="margin-bottom:6px">
           <div style="font-size:12px;font-weight:700;color:var(--gray-600)">${ex.name}</div>
-          <div style="font-size:11.5px;font-family:var(--mono);color:var(--gray-700)">${done.map(s=>`${s.w}lb×${s.r}`).join(' · ')}</div>
+          <div style="font-size:11.5px;font-family:var(--mono);color:var(--gray-700)">${done.map(s=>`${s.w}${unit}×${s.r}`).join(' · ')}</div>
         </div>`;
       }).join('') : '';
       return `<div class="hist-item ${exp?'open':''}" onclick="toggleHistExpand('${w.id}')">
@@ -10142,8 +10164,8 @@ function buildExerciseModal(ex) {
   const eqOpts = equipment.map(e=>`<option ${ex?.equipment===e?'selected':''}>${e}</option>`).join('');
   const altsText = (ex?.alternatives||[]).join(', ');
   const exType = ex?.exercise_type || 'strength';
-  const typeOpts = ['strength','bodyweight','cardio','carry','simple'].map(t=>
-    `<option value="${t}" ${exType===t?'selected':''}>${t==='strength'?'Strength (sets × reps × weight)':t==='bodyweight'?'Bodyweight (sets × reps, optional +weight)':t==='cardio'?'Cardio (distance/time)':t==='carry'?'Carry (weight + distance + sets)':'Simple (checkbox only)'}</option>`
+  const typeOpts = ['strength','bodyweight','height','cardio','carry','simple'].map(t=>
+    `<option value="${t}" ${exType===t?'selected':''}>${t==='strength'?'Strength (sets × reps × weight)':t==='bodyweight'?'Bodyweight (sets × reps, optional +weight)':t==='height'?'Height (sets × reps × box height)':t==='cardio'?'Cardio (distance/time)':t==='carry'?'Carry (weight + distance + sets)':'Simple (checkbox only)'}</option>`
   ).join('');
   document.getElementById('modal-body').innerHTML = `
     <div class="field"><label>Exercise Name</label>
@@ -10194,7 +10216,7 @@ async function saveExerciseEdit(existingId) {
     // Auto-generate alternatives and form cues for new exercises (or existing with empty fields)
     const needsAlts = !existingId || alternatives.length === 0;
     const needsCues = !existingId;
-    if ((needsAlts || needsCues) && savedId && (exercise_type === 'strength' || exercise_type === 'bodyweight')) {
+    if ((needsAlts || needsCues) && savedId && ['strength','bodyweight','height'].includes(exercise_type)) {
       generateExerciseAIContent(savedId, name, muscle_group, equipment, needsAlts, needsCues);
     }
   } catch(e) { toast('Save failed'); console.error(e); }
