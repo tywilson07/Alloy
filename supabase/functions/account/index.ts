@@ -93,13 +93,38 @@ async function login(b: Record<string, unknown>, ip: string) {
   return session;
 }
 
+// People type codes by hand, so forgive case, spaces, dashes and look-alike characters.
+const inviteCode = (v: unknown) =>
+  (typeof v === "string" ? v : "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+
 async function signup(b: Record<string, unknown>, ip: string) {
   const username = clean(b.username);
   const email = clean(b.email);
   if (!/^[a-z0-9][a-z0-9._ -]{1,29}$/.test(username)) throw new Fail("Username must be 2–30 letters, numbers, dots, dashes or underscores");
   if (!isEmail(email)) throw new Fail("Enter a valid email address");
   const password = checkPassword(b.password);
-  await limit(`signup-ip:${ip}`, 8, 3600);
+  const code = inviteCode(b.invite);
+  if (!code) throw new Fail("You need an invite code from your coach to sign up", 403);
+  await limit(`signup-ip:${ip}`, 20, 3600);
+  // Claim the invite in one step so it can't be used twice at the same moment. Checked before the
+  // username and email, so nobody without an invite can find out which ones exist.
+  const now = new Date().toISOString();
+  const { data: invite, error: invErr } = await admin.from("invites").update({ used_at: now })
+    .eq("code", code).is("used_at", null).gt("expires_at", now).select("code").maybeSingle();
+  if (invErr) throw invErr;
+  if (!invite) throw new Fail("That invite code isn't valid or has already been used. Ask your coach for a new one.", 403);
+  try {
+    const id = await createAccount(username, email, password);
+    const { error } = await admin.from("invites").update({ used_by: id }).eq("code", code);
+    if (error) console.error("invite used_by not recorded", error);
+  } catch (e) {
+    await admin.from("invites").update({ used_at: null }).eq("code", code); // let them try again
+    throw e;
+  }
+  return await signIn(email, password);
+}
+
+async function createAccount(username: string, email: string, password: string): Promise<string> {
   for (const [col, val, msg] of [["username", username, "That username is already taken"], ["email", email, "That email is already registered"]]) {
     const { data, error } = await admin.from("users").select("id").eq(col, val).maybeSingle();
     if (error) throw error;
@@ -116,7 +141,7 @@ async function signup(b: Record<string, unknown>, ip: string) {
     if (insErr.code === "23505") throw new Fail("That username or email is already taken", 409);
     throw insErr;
   }
-  return await signIn(email, password);
+  return data.user.id;
 }
 
 async function requestReset(b: Record<string, unknown>, ip: string) {

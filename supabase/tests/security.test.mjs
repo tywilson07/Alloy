@@ -171,14 +171,37 @@ test('group WODs, shared scores and the TV board', async () => {
   assert.equal((await api(null, 'rpc/tv_group', 'POST', {p_session: s.id})).data, null);
 });
 
+test('signup needs an unused, unexpired invite, and only the coach can make one', async () => {
+  const {coach, a} = P, n = 'inv' + run, go = (invite, name = n) => acct('signup', {username: name, email: `${name}@example.test`, password: PW, invite});
+  for (const t of [null, a.token]) {
+    denied(await api(t, 'invites', 'POST', {note: 'x'}), 'invite by non-coach');
+    denied(await api(t, 'invites'), 'reading invites');
+  }
+  denied(await api(coach.token, 'invites', 'POST', {note: 'x', code: 'EASY'}), 'choosing the code');
+  const mk = async () => ok(await api(coach.token, 'invites', 'POST', {note: 'x'}), 'coach invite')[0].code;
+  const code = await mk();
+  assert.match(code, /^[0-9A-HJKMNP-TV-Z]{8}$/);
+  denied(await api(a.token, 'invites'), 'reading an invite that exists');
+  for (const bad of [undefined, '', 'NOPE1234', {neq: 'x'}, '%', ['x']]) assert.equal((await go(bad)).status, 403);
+  assert.equal((await go(code, a.name)).status, 409); // name taken: the invite must survive
+  const race = await Promise.all([go(` ${code.slice(0, 4).toLowerCase()}-${code.slice(4)} `), go(code, n + 'b')]);
+  assert.deepEqual(race.map(r => r.status).sort(), [200, 403]);
+  assert.equal((await go(code, n + 'c')).status, 403);
+  assert.equal(sql(`select used_by is not null from invites where code='${code}'`), 't');
+  const old = await mk(); sql(`update invites set expires_at=now()-interval '1 second' where code='${old}'`);
+  assert.equal((await go(old, n + 'd')).status, 403);
+  const gone = await mk(); await api(coach.token, `invites?code=eq.${gone}`, 'DELETE');
+  assert.equal((await go(gone, n + 'e')).status, 403);
+});
+
 test('accounts: signup, login, reset, changes', async () => {
+  const invite = ok(await api(P.coach.token, 'invites', 'POST', {note: null}), 'invite')[0].code;
   const name = 'new' + run, email = `${name}@example.test`;
   assert.equal((await acct('signup', {username: name, email, password: 'short'})).status, 400);
   assert.equal((await acct('signup', {username: '<b>x', email, password: PW})).status, 400);
-  const s = await acct('signup', {username: name, email, password: PW, role: 'admin'});
+  const s = await acct('signup', {username: name, email, password: PW, role: 'admin', invite});
   assert.equal(s.status, 200);
   assert.equal((await api(s.access_token, 'users?select=role')).data[0].role, 'athlete');
-  assert.equal((await acct('signup', {username: name, email: 'o' + email, password: PW})).status, 409);
   for (const identifier of [name, email, name.toUpperCase()]) assert.equal((await acct('login', {identifier, password: PW})).status, 200);
   for (const password of ['wrong', createHash('sha256').update(PW).digest('hex')]) assert.equal((await acct('login', {identifier: name, password})).status, 401);
   assert.equal((await acct('login', {identifier: `x,role.eq.admin`, password: PW})).status, 401);

@@ -2,7 +2,8 @@
 
 - `migrations/20260905000000_baseline.sql`: the database as it was before the security change. For local testing only; it already exists on the live project.
 - `migrations/20261228180000_secure_auth_and_rls.sql`: Supabase Auth logins plus row level security.
-- `functions/account`: login, signup, password reset, email/password changes. Deploy with `verify_jwt` off (it checks tokens itself).
+- `migrations/20261228200000_invites.sql`: one-use invite codes. Signup is refused without one.
+- `functions/account`: login, signup (needs an invite), password reset, email/password changes. Deploy with `verify_jwt` off (it checks tokens itself).
 - `functions/send-push`: message notifications. Also `verify_jwt` off, for the same reason.
 - `tests/security.test.mjs`: attack tests, for a local stack only.
 
