@@ -802,6 +802,10 @@ body.cf-mode .pill-green { background: var(--cf-green-dim) !important; color: va
 @media (max-width: 768px) {
   #fixed-mode-pill { display: flex; }
 }
+/* Lift-only athletes: nothing to switch to, so no WOD controls */
+body.no-wod #fixed-mode-pill, body.no-wod .alloy-mode-toggle, body.no-wod .wod-only { display: none !important; }
+/* Messages has its own button in the phone's bottom bar */
+@media (max-width: 768px) { #msg-fab { display: none !important; } }
 #fixed-mode-pill .fp-btn {
   padding: 5px 14px;
   border-radius: 999px;
@@ -1004,7 +1008,7 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
               <button class="btn btn-white btn-icon" onclick="shiftCal(1)">›</button>
             </div>
           </div>
-          <button class="btn btn-primary btn-sm" id="cal-log-btn" onclick="calQuickLog()">+ Log</button>
+          <button class="btn btn-primary btn-sm" id="cal-log-btn" onclick="openAddMenu()">+ Add</button>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <!-- Month/Week toggle -->
@@ -1735,36 +1739,20 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
     <button class="bnav-btn lift-bnav" style="display:none" onclick="nav('calendar',this)"><span class="bnav-icon">📅</span>Calendar</button>
     <button class="bnav-btn lift-bnav" style="display:none" onclick="nav('programs',this)"><span class="bnav-icon">📋</span>Programs</button>
     <button class="bnav-btn lift-bnav" style="display:none" onclick="nav('maxes',this)"><span class="bnav-icon">🏆</span>PRs</button>
-    <button class="bnav-btn lift-bnav" style="display:none" onclick="nav('builder',this)"><span class="bnav-icon">🏗️</span>Builder</button>
-    <button class="bnav-btn lift-bnav" style="display:none;position:relative" onclick="toggleMoreMenu()" id="more-nav-btn"><span class="bnav-icon">☰</span>More<span class="msg-unread-dot" style="display:none;position:absolute;top:2px;right:18px;width:8px;height:8px;border-radius:50%;background:var(--orange);border:1.5px solid var(--surface)"></span></button>
+    <button class="bnav-btn lift-bnav" style="display:none;position:relative" onclick="nav('messages',this)"><span class="bnav-icon">💬</span>Messages<span class="msg-unread-dot" style="display:none;position:absolute;top:2px;right:18px;width:8px;height:8px;border-radius:50%;background:var(--orange);border:1.5px solid var(--surface)"></span></button>
+    <button class="bnav-btn lift-bnav" style="display:none;position:relative" onclick="toggleMoreMenu()" id="more-nav-btn"><span class="bnav-icon">☰</span>More</button>
       <!-- CF MODE BOTTOM NAV (hidden by default) -->
     <button class="bnav-btn cf-bnav" onclick="navToCalendar(this)"><span class="bnav-icon">📅</span>Calendar</button>
     <button class="bnav-btn cf-bnav active" onclick="nav('cf-track',this)"><span class="bnav-icon">⏱</span>Track</button>
     <button class="bnav-btn cf-bnav" onclick="nav('cf-library',this)"><span class="bnav-icon">📋</span>Library</button>
-    <button class="bnav-btn cf-bnav" onclick="nav('cf-builder',this)"><span class="bnav-icon">⚡</span>Builder</button>
-    <button class="bnav-btn cf-bnav" onclick="toggleMoreMenu()" id="cf-more-nav-btn" style="position:relative"><span class="bnav-icon">☰</span>More<span class="msg-unread-dot" style="display:none;position:absolute;top:2px;right:18px;width:8px;height:8px;border-radius:50%;background:var(--cf-green);border:1.5px solid var(--surface)"></span></button>
+    <button class="bnav-btn cf-bnav" style="position:relative" onclick="nav('messages',this)"><span class="bnav-icon">💬</span>Messages<span class="msg-unread-dot" style="display:none;position:absolute;top:2px;right:18px;width:8px;height:8px;border-radius:50%;background:var(--cf-green);border:1.5px solid var(--surface)"></span></button>
+    <button class="bnav-btn cf-bnav" onclick="toggleMoreMenu()" id="cf-more-nav-btn" style="position:relative"><span class="bnav-icon">☰</span>More</button>
   </nav>
 
   <!-- MOBILE MORE MENU -->
   <div id="more-menu-overlay" style="display:none" onclick="closeMoreMenu()"></div>
   <div id="more-menu">
     <div id="more-menu-inner">
-      <!-- MODE TOGGLE — prominent at top for mobile -->
-      <div style="padding:12px 16px 10px;border-bottom:1px solid var(--border);margin-bottom:4px">
-        <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin-bottom:8px">Mode</div>
-        <div style="display:flex;background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:3px;gap:2px">
-          <button id="more-mode-btn-lift" class="alloy-mode-btn lift-on" style="flex:1;padding:8px 0;font-size:12px" onclick="alloySwitchMode('lift');closeMoreMenu()">⚡ LIFT</button>
-          <button id="more-mode-btn-cf" class="alloy-mode-btn" style="flex:1;padding:8px 0;font-size:12px;display:flex;align-items:center;justify-content:center;gap:4px" onclick="alloySwitchMode('cf');closeMoreMenu()">
-            <svg width="11" height="11" viewBox="0 0 100 100" fill="none"><path d="M50 18 L16 46 L24 46 L50 26 L76 46 L84 46 Z" fill="currentColor"/><path d="M50 40 L22 68 L30 68 L50 52 L70 68 L78 68 Z" fill="currentColor" opacity=".6"/></svg>
-            WOD
-          </button>
-        </div>
-      </div>
-      <!-- MESSAGES — mode-agnostic, always visible -->
-      <button class="more-menu-item" onclick="nav('messages');closeMoreMenu()" style="display:flex;align-items:center;justify-content:space-between">
-        <span><span>💬</span>Messages</span>
-        <span class="msg-unread-badge pill pill-green" style="display:none;font-size:10px;flex-shrink:0"></span>
-      </button>
       <!-- CF MORE MENU SECTION — shown when in WOD mode -->
       <div id="cf-more-menu-section">
         <div style="padding:10px 16px 4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--cf-green)">WOD Mode</div>
@@ -1782,7 +1770,7 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
         </div>
       </div>
       <!-- LIFT SECTION — always visible -->
-      <div style="padding:10px 16px 4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted)">Lift Mode</div>
+      <div style="padding:10px 16px 4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted)">Lifting</div>
       <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('builder');closeMoreMenu()"><span>🏗️</span>Workout Builder</button>
       <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('history');closeMoreMenu()"><span>📖</span>History</button>
       <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('progress');closeMoreMenu()"><span>📈</span>Progress</button>
@@ -2372,17 +2360,13 @@ function enterApp() {
     const toggle = document.getElementById('cal-mode-toggle');
     if (toggle) toggle.style.display = '';
   }
+  applyWodAccess();
   // Restore last mode per user — fall back to Lift mode for new users (most clients are
   // 1-on-1 personal training, not CrossFit; WOD mode's benchmark-heavy WOD picker assumes
   // familiarity a brand-new user usually doesn't have yet).
   const _modeKey = 'alloy_mode_' + (currentUser?.id || 'default');
   const _savedMode = (() => { try { return localStorage.getItem(_modeKey); } catch(e) { return null; } })();
-  // Init mobile more menu toggle to correct state before switch
-  const _initMode = _savedMode || 'lift';
-  const moreLiftBtn = document.getElementById('more-mode-btn-lift');
-  const moreCfBtn   = document.getElementById('more-mode-btn-cf');
-  if (moreLiftBtn) { moreLiftBtn.classList.toggle('lift-on', _initMode === 'lift'); moreLiftBtn.classList.toggle('cf-on', false); }
-  if (moreCfBtn)   { moreCfBtn.classList.toggle('cf-on', _initMode === 'cf');       moreCfBtn.classList.toggle('lift-on', false); }
+  const _initMode = hasWod() ? (_savedMode || 'lift') : 'lift';
   // Init fixed mode pill
   const _fpLift = document.getElementById('fp-lift-btn');
   const _fpCf   = document.getElementById('fp-cf-btn');
@@ -3354,16 +3338,7 @@ async function renderDayPanel(ds) {
     </div>`;
   });
 
-  if (!bodyHtml && !wodHtml && !plannedWodHtml && !activityHtml) bodyHtml=`<div style="padding:16px 0;text-align:center;color:var(--gray-400);font-size:12.5px">Rest day — nothing logged.</div>`;
-
-  // Footer: mode-aware log button
-  const footerBtns = _cfMode
-    ? `<button class="btn btn-primary btn-full btn-sm" onclick="cfPreFillTrackDate('${escJs(ds)}')">+ Log WOD for this day</button>
-       <button class="btn btn-white btn-full btn-sm" style="margin-top:6px" onclick="openLogModal('${escJs(ds)}',null)">+ Add Lift Workout</button>
-       <button class="btn btn-ghost btn-full btn-sm" style="margin-top:6px" onclick="openLogActivity('${escJs(ds)}',null)">🔵 + Log Other Activity</button>`
-    : `<button class="btn btn-primary btn-full btn-sm" onclick="openLogModal('${escJs(ds)}',null)">+ Add Lift Workout</button>
-       <button class="btn btn-white btn-full btn-sm" style="margin-top:6px" onclick="cfPreFillTrackDate('${escJs(ds)}')">+ Log WOD for this day</button>
-       <button class="btn btn-ghost btn-full btn-sm" style="margin-top:6px" onclick="openLogActivity('${escJs(ds)}',null)">🔵 + Log Other Activity</button>`;
+  if (!bodyHtml && !wodHtml && !plannedWodHtml && !activityHtml) bodyHtml=`<div style="padding:16px 0;text-align:center;color:var(--gray-400);font-size:12.5px">Nothing here yet. Tap <strong>+ Add</strong> to log something.</div>`;
 
   // Body weight — shared across Lift/WOD mode, same as the rest of this unified day panel
   const bwEntry = _calBodyWeight[ds];
@@ -3390,10 +3365,7 @@ async function renderDayPanel(ds) {
         ${dayActivities.length>0?`<span class="pill" style="background:var(--activity-dim);color:var(--activity);border:1px solid var(--activity-mid)">🔵 ${esc(dayActivities.length)} activity</span>`:''}
       </div>
     </div>
-    <div class="day-panel-body">${wodHtml}${plannedWodHtml}${bodyHtml}${activityHtml}${bwHtml}</div>
-    <div class="day-panel-footer">
-      ${footerBtns}
-    </div>`;
+    <div class="day-panel-body">${wodHtml}${plannedWodHtml}${bodyHtml}${activityHtml}${bwHtml}</div>`;
 
   // For athletes: inject coach note at top of panel if one exists for this date
   if (currentUser?.role !== 'admin') {
@@ -3763,7 +3735,8 @@ function getProgressionSuggestion(name, setIdx, targetReps, kind) {
 function setHints(ex, si) {
   const sug = getProgressionSuggestion(ex.name, si, ex.targetReps, setKind(ex)) || {};
   const r = sug.r || parseInt(ex.targetReps) || 0;
-  return { w: sug.w > 0 ? String(sug.w) : sug.usedZero ? '0' : '', r: r > 0 ? String(r) : '', up: !!sug.isIncrease };
+  // Added weight on a bodyweight move is optional, so it's never assumed
+  return { w: setKind(ex) === 'bodyweight' ? '' : sug.w > 0 ? String(sug.w) : sug.usedZero ? '0' : '', r: r > 0 ? String(r) : '', up: !!sug.isIncrease };
 }
 
 // Check a set off (or undo it). Empty boxes take the grey numbers; if there's nothing to take, say
@@ -5834,6 +5807,7 @@ async function confirmAssignWODProgram(userId, progId, startDate){
     } else {
       await db('wod_program_assignments','POST',payload);
     }
+    wodAssignedTo(userId);
     toast(`Program assigned from ${startDate||'today'} ✓`);
     renderWODPrograms();
   }catch(e){toast('Assignment failed');console.error(e);}
@@ -6366,7 +6340,7 @@ async function renderAthletes() {
   const body = document.getElementById('athletes-body');
   body.innerHTML = '<div class="loading">Loading athletes...</div>';
   try {
-    const allUsers = await db('users','GET',null,'?select=id,username,role,display_name');
+    const allUsers = await db('users','GET',null,'?select=id,username,role,display_name,show_wod');
     const athletes = (allUsers||[]).filter(u=>u.id!==currentUser.id);
     if (athletes.length === 0) {
       body.innerHTML = `<div class="empty-state"><span class="emo">👥</span><h3>No athletes yet</h3><p>Tap "+ Invite Athlete" to send someone an invite. They'll appear here once they sign up.</p></div>`;
@@ -6463,6 +6437,10 @@ async function renderAthleteDetail(athlete, body) {
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
         <button class="btn btn-ghost btn-sm" onclick="_viewingAthleteId=null;renderAthletes()">← All Athletes</button>
         <button class="btn btn-primary btn-sm" onclick="openAssignFor('${escJs(athlete.id)}')">+ Assign Workout</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)">
+        <div><div style="font-size:13px;font-weight:700">WODs</div><div style="font-size:12px;color:var(--text-muted)">Show the WOD tools in this athlete's app</div></div>
+        ${wodSwitch(athlete.id, !!athlete.show_wod, 'renderAthletes()')}
       </div>
       <div class="athlete-detail-header">
         <div class="athlete-avatar-lg">${esc((athlete.display_name||athlete.username).slice(0,2).toUpperCase())}</div>
@@ -8369,7 +8347,7 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">📱 Navigation on mobile</div>
         <div class="help-card-body">
-          On your phone, the main navigation lives in the <strong>bottom bar</strong>: Calendar, Programs, History, PRs, and Progress. Tap <strong>☰ More</strong> at the right end to open a slide-up menu with How to Use, coaching features (admin only), Sign Out, and the dark/light toggle.
+          On your phone, the main navigation lives in the <strong>bottom bar</strong>: Calendar, Programs, PRs, and Messages. Tap <strong>☰ More</strong> at the right end for the Workout Builder, History, Progress, Templates, How to Use, coaching features (admin only), and Settings. To log something that isn't planned, tap a day on the calendar and then <strong>+ Add</strong>. CrossFit-style workouts are off for athletes until they or their coach turn on <strong>WODs</strong> (athletes: in Settings).
           <div class="help-tip"><span>💡</span><div>On desktop, everything is in the left sidebar. On mobile it all fits in the bottom bar + More menu.</div></div>
         </div>
       </div>
@@ -9006,7 +8984,7 @@ const EMPTY_STATES = {
   calendar: `<div class="empty-state">
     <span class="emo">📅</span>
     <h3>Your training calendar</h3>
-    <p>Activate a program to see your workouts here, or tap + Log to record a session.</p>
+    <p>Activate a program to see your workouts here, or tap + Add to record a session.</p>
     <button class="btn btn-primary btn-sm" onclick="nav('programs')">Browse Programs</button>
   </div>`,
   history: `<div class="empty-state">
@@ -11475,13 +11453,22 @@ function renderSettings() {
         <button class="btn btn-ghost btn-sm btn-full" style="margin-top:8px" onclick="doLogout()">Sign Out</button>
       </div>
 
+      ${currentUser?.role==='admin'?'':`
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text-primary)">WODs</div>
+          <div style="font-size:12px;color:var(--text-muted)">CrossFit-style workouts, timer and scores</div>
+        </div>
+        ${wodSwitch(currentUser?.id, hasWod())}
+      </div>`}
+
        <!-- Units -->
-      <div style=\"background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 20px\">
+      <div class="wod-only" style=\"background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 20px\">
         <div style=\"font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin-bottom:12px\">Units</div>
         <div style=\"display:flex;align-items:center;justify-content:space-between\">
           <div>
             <div style=\"font-size:14px;font-weight:600;color:var(--text-primary)\">Weight Unit</div>
-            <div style=\"font-size:12px;color:var(--text-muted)\">Used in WOD builder and workout logging</div>
+            <div style=\"font-size:12px;color:var(--text-muted)\">Used in WODs. Lifts are always in pounds</div>
           </div>
           <div style=\"display:flex;gap:6px\">
             <button class=\"btn btn-sm ${wtUnit==='lbs'?'btn-primary':'btn-ghost'}\"
@@ -11554,7 +11541,7 @@ const TOUR_STEPS = [
   },
   {
     title: 'Log a Workout',
-    desc: 'Tap a planned workout card, then hit "▶ Start Workout". Or tap + Log to create one from scratch.',
+    desc: 'Tap a planned workout card, then hit "▶ Start Workout". Or tap + Add to log something else.',
     target: '#cal-log-btn',
   },
   {
@@ -11892,15 +11879,22 @@ if (window.ALLOY_TV_USERNAME) {
 }
 
 // Navigate to the unified calendar from any mode
-// Mode-aware quick log button on calendar
-function calQuickLog() {
-  if (_cfMode) {
-    // WOD mode — open WOD picker for today
-    cfPreFillTrackDate(todayStr());
-  } else {
-    // Lift mode — open lift log modal for today
-    openLogModal(todayStr(), null);
-  }
+// The one place to add something to a day: whichever day is selected on the calendar
+function openAddMenu() {
+  const ds = selectedDate || todayStr();
+  const lift = {icon:'🏋️', label:'Lift workout', sub:'Log sets, reps and weights', go:`openLogModal('${escJs(ds)}',null)`};
+  const wod  = {icon:'⏱', label:'WOD', sub:'Pick or build a conditioning workout', go:`cfPreFillTrackDate('${escJs(ds)}')`};
+  const act  = {icon:'🔵', label:'Other activity', sub:'A class, a hike, a sport', go:`openLogActivity('${escJs(ds)}',null)`};
+  const items = !hasWod() ? [lift, act] : _cfMode ? [wod, lift, act] : [lift, wod, act];
+  document.getElementById('modal-title').textContent = 'Add to ' + (ds===todayStr() ? 'today'
+    : new Date(ds+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}));
+  document.getElementById('modal-body').innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">${items.map(i=>`
+    <button class="btn btn-white btn-full" style="justify-content:flex-start;gap:14px;padding:14px;text-align:left" onclick="closeModal();${i.go}">
+      <span style="font-size:22px">${i.icon}</span>
+      <span><span style="display:block;font-size:14px">${i.label}</span><span style="display:block;font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted)">${i.sub}</span></span>
+    </button>`).join('')}</div>`;
+  document.getElementById('modal-footer').innerHTML = '';
+  showModal();
 }
 
 function navToCalendar(btn) {
@@ -12360,6 +12354,7 @@ function cfFsHandleTap(e) {
 // ═══════════════════════════════════════════════════
 
 // State
+let _wlbMovements = []; // was never declared, so touching it before opening Track WOD crashed
 let _wlbRounds = 3;
 let _wlbIsChipper = false;
 let _wlbBuyinMovements = [];
@@ -15373,6 +15368,7 @@ async function cfSaveWODAssignment() {
 
   try {
     await db('cf_wod_assignments','POST',payload);
+    wodAssignedTo(_cfAssignAthlete.id);
     toast(`"${wodName}" assigned to ${_cfAssignAthlete.name} for ${date} ✓`);
     document.getElementById('cf-assign-wod-name').value = '';
     document.getElementById('cf-assign-notes').value = '';
@@ -16773,20 +16769,43 @@ const CF_BENCHMARKS = [
 ];
 
 // ── Mode switching ──
+// WOD tools are for coaches and for athletes who use them. Everyone else gets a lift-only app.
+function hasWod() { return currentUser?.role === 'admin' || !!currentUser?.show_wod; }
+function applyWodAccess() { document.body.classList.toggle('no-wod', !hasWod()); }
+
+async function setWodAccess(userId, on) {
+  try {
+    await db('users','PATCH',{show_wod:on},`?id=eq.${userId}`);
+  } catch(e) { toast('Could not save that. Try again'); console.error(e); return false; }
+  if (userId === currentUser?.id) {
+    currentUser.show_wod = on;
+    saveSession(currentUser);
+    applyWodAccess();
+    if (!on && _cfMode) { alloySwitchMode('lift'); nav('settings'); }
+    renderSettings();
+  }
+  toast(on ? 'WODs turned on ✓' : 'WODs turned off ✓');
+  return true;
+}
+// Being given a WOD turns the WOD tools on, so an athlete can always do what was assigned
+function wodAssignedTo(userId) {
+  db('users','PATCH',{show_wod:true},`?id=eq.${userId}`).catch(e=>console.error('Could not turn WODs on',e));
+}
+function wodSwitch(userId, on, after) {
+  return `<button role="switch" aria-checked="${on}" aria-label="WODs" onclick="setWodAccess('${escJs(userId)}',${!on})${after?`.then(ok=>{if(ok)${after}})`:''}" style="background:${on?'var(--orange)':'var(--border-strong)'};border:none;border-radius:14px;width:52px;height:28px;cursor:pointer;position:relative;flex-shrink:0">
+    <div style="position:absolute;top:3px;${on?'right:3px':'left:3px'};width:22px;height:22px;border-radius:50%;background:#fff"></div>
+  </button>`;
+}
+
 function alloySwitchMode(mode) {
   _cfMode = (mode === 'cf');
   document.body.classList.toggle('cf-mode', _cfMode);
 
-  // Update toggle buttons — sidebar and mobile more menu
+  // Update toggle buttons
   const liftBtn = document.getElementById('mode-btn-lift');
   const cfBtn = document.getElementById('mode-btn-cf');
   if (liftBtn) { liftBtn.classList.toggle('lift-on', !_cfMode); liftBtn.classList.remove('cf-on'); }
   if (cfBtn)   { cfBtn.classList.toggle('cf-on', _cfMode);      cfBtn.classList.remove('lift-on'); }
-  // Sync mobile more menu toggle
-  const moreLiftBtn = document.getElementById('more-mode-btn-lift');
-  const moreCfBtn   = document.getElementById('more-mode-btn-cf');
-  if (moreLiftBtn) { moreLiftBtn.classList.toggle('lift-on', !_cfMode); moreLiftBtn.classList.remove('cf-on'); }
-  if (moreCfBtn)   { moreCfBtn.classList.toggle('cf-on', _cfMode);      moreCfBtn.classList.remove('lift-on'); }
   // Sync fixed mode pill
   const fpLift = document.getElementById('fp-lift-btn');
   const fpCf   = document.getElementById('fp-cf-btn');
@@ -16839,7 +16858,7 @@ function alloySwitchMode(mode) {
   // Update calendar log button label + color
   const calLogBtn = document.getElementById('cal-log-btn');
   if (calLogBtn) {
-    calLogBtn.textContent = '+ Log'; // was '+ Log WOD' in CF mode — wrapped to two lines next to the date range, unlike the Lift side's shorter label
+    calLogBtn.textContent = '+ Add';
     calLogBtn.style.background = _cfMode ? 'var(--cf-green)' : '';
     calLogBtn.style.color = _cfMode ? '#0d0d0d' : '';
     calLogBtn.style.boxShadow = _cfMode ? '0 0 16px rgba(57,211,83,.25)' : '';
@@ -17043,7 +17062,7 @@ function cfAdjustSetup(type, delta) {
       break;
     case 'cap':
       _cfSetup.capMin = Math.max(1, Math.min(60, _cfSetup.capMin + delta));
-      document.getElementById('cf-setup-cap-val').textContent = _cfSetup.capMin;
+      wlbSyncCapRow();
       // Timer always starts at 0 and counts up now, capped or not (see
       // cfTimerTick()), so adjusting the cap pre-start no longer pre-loads the display.
       break;
