@@ -6833,11 +6833,21 @@ function openTVSheet(kind) {
           <summary style="cursor:pointer;font-weight:700">My TV isn't in the list</summary>
           <p style="margin:8px 0 0;line-height:1.5">The phone and TV must be on the same Wi-Fi. ${android?'':'On a Roku, open Settings on the TV and check that <strong>Apple AirPlay</strong> is on. '}${ios?'':'On a Roku, open Settings, then System, then <strong>Screen mirroring</strong>, and set it to Prompt or Always allow. '}Some older TVs can't do this.</p>
         </details>
+        ${kind==='wod' ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:10px 12px;background:var(--surface2);border-radius:var(--radius)">
+          <div style="font-size:12.5px;line-height:1.45;color:var(--text-secondary)"><strong>Check the sound once you're mirroring.</strong><br>Nothing? Turn up the TV and phone, and switch off silent mode.</div>
+          <button class="btn btn-white btn-sm" style="flex-shrink:0" onclick="tvTestSound()">🔊 Test</button>
+        </div>` : ''}
         <p style="font-size:12.5px;color:var(--text-muted);margin:12px 0 0;line-height:1.5">Texts and calls can show on the TV while you're mirroring. Turning on Do Not Disturb hides them.</p>
       </div>
       <div class="modal-footer"><button class="btn btn-primary btn-full" onclick="tvStart('${kind==='wod'?'wod':'lift'}')">Go full screen</button></div>
     </div>`;
   host.style.display = 'flex';
+}
+// The same countdown a WOD starts with, played a little faster
+function tvTestSound() {
+  cfUnlockIOSAudioSession();
+  cfUnlockSpeechSynthesis();
+  ['3','2','1','Go!'].forEach((t,i)=>setTimeout(()=>{ cfBeepCount(parseInt(t)||0); cfSpeak(t); }, 150 + i*900));
 }
 function closeTVSheet() { const h = document.getElementById('tv-sheet'); if (h) h.style.display = 'none'; }
 
@@ -12559,6 +12569,7 @@ function cfFsSyncDisplay() {
 function cfFsToggle() {
   // Opened from Show on TV before the workout began: start it properly, lead-in included
   if (!_wlbWorkoutStarted) { cfWODCardStart(); return; }
+  if (!_cfTimerRunning) cfUnlockIOSAudioSession(); // resuming: make sure sound still works
   cfToggleTimer(); // use main timer
   const fsBtn = document.getElementById('fs-start-btn');
   if (fsBtn) fsBtn.textContent = _cfTimerRunning ? 'Pause' : 'Resume';
@@ -17557,10 +17568,25 @@ let _cfAudioCtx = null;
 function cfGetAudioCtx() {
   var AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  if (!_cfAudioCtx) _cfAudioCtx = new AC();
-  if (_cfAudioCtx.state === 'suspended') _cfAudioCtx.resume();
+  if (!_cfAudioCtx || _cfAudioCtx.state === 'closed') _cfAudioCtx = new AC();
+  // iPhones also use 'interrupted' (a call, Control Center, sound moving to a TV)
+  if (_cfAudioCtx.state !== 'running') _cfAudioCtx.resume().catch(function(){});
   return _cfAudioCtx;
 }
+// Start sound over from this tap. A context opened before the phone began mirroring can stay
+// silent or keep playing to the wrong speaker, so one is never carried into a workout.
+function cfFreshAudioCtx() {
+  var old = _cfAudioCtx;
+  _cfAudioCtx = null;
+  if (old && old.state !== 'closed') old.close().catch(function(){});
+  return cfGetAudioCtx();
+}
+// Sound can be cut off by leaving the app mid-workout, so pick it back up on return
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (_cfTimerRunning || _cfCountdownInterval)) cfGetAudioCtx();
+});
+// 3-2-1 are short and even, GO is higher and longer, so it's clear even without the voice
+function cfBeepCount(n) { n > 0 ? cfBeep(740, 0.35, 1) : cfBeep(1175, 0.9, 1); }
 
 // iOS Safari silences Web Audio API oscillators (and speechSynthesis) whenever the
 // hardware ringer/mute switch is flipped to silent — this is separate from the
@@ -17570,6 +17596,7 @@ function cfGetAudioCtx() {
 // for Web Audio and speech synthesis too. Must be started inside a user gesture.
 let _cfSilentAudioEl = null;
 function cfUnlockIOSAudioSession() {
+  if (!_cfTimerRunning && !_cfCountdownInterval) cfFreshAudioCtx();
   if (_cfSilentAudioEl) { _cfSilentAudioEl.play().catch(function(){}); return; }
   try {
     var sampleRate = 8000, seconds = 0.5;
@@ -17663,9 +17690,13 @@ async function cfPreloadVoiceClips() {
         buf = await res.arrayBuffer();
         await cfSaveVoiceClip(text, buf);
       }
-      const ctx = cfGetAudioCtx();
-      if (ctx && !_cfVoiceBufferCache[text]) {
-        _cfVoiceBufferCache[text] = await ctx.decodeAudioData(buf.slice(0));
+      const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (Decoder && !_cfVoiceBufferCache[text]) {
+        // The callback form also works on older iPhones, where this doesn't return a promise
+        _cfVoiceBufferCache[text] = await new Promise((ok, no) => {
+          const p = new Decoder(1, 1, 44100).decodeAudioData(buf.slice(0), ok, no);
+          if (p && p.catch) p.catch(no);
+        });
       }
     } catch(e) { /* leave uncached — cfSpeak falls back to speechSynthesis for this phrase */ }
   }
@@ -17763,8 +17794,8 @@ function cfRunLeadinCountdown(startCount) {
     };
     // Always beep (routes correctly to TV speakers over AirPlay mirroring) in addition to
     // speaking (speechSynthesis stays on-device on iOS, so TV viewers would otherwise hear nothing).
-    var sayCount=function(n,freq){
-      cfBeep(freq || 880, 0.15, 0.7);
+    var sayCount=function(n){
+      cfBeepCount(parseInt(n)||0);
       cfSpeak(n);
     };
     setNum(count);
@@ -17774,7 +17805,7 @@ function cfRunLeadinCountdown(startCount) {
       else if(count===3){setNum('3','var(--cf-green)');sayCount('3');}
       else if(count===2){setNum('2','var(--cf-green)');sayCount('2');}
       else if(count===1){setNum('1','var(--cf-green)');sayCount('1');}
-      else if(count===0){setNum('GO!','#fff');sayCount('Go!',1100);}
+      else if(count===0){setNum('GO!','#fff');sayCount('Go!');}
       else{
         clearInterval(_cfCountdownInterval);_cfCountdownInterval=null;
         var o2=document.getElementById('cf-countdown-overlay');if(o2)o2.style.display='none';
