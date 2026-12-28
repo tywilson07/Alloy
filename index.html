@@ -2183,12 +2183,14 @@ async function requestPasswordReset() {
 // ── Password Reset Confirm ──
 // Reached via the emailed link: alloy-3xs.pages.dev/?reset=<token>. Checked at boot, before
 // the normal session-restore/login-screen logic — see the bottom of this file.
+let _loginCardNodes = null;
 async function checkPasswordResetLink() {
   const params = new URLSearchParams(window.location.search);
   const token = params.get('reset');
   if (!token) return false;
   document.getElementById('login-screen').classList.remove('hidden');
   const card = document.querySelector('#login-screen .login-card');
+  if (card) _loginCardNodes = [...card.childNodes]; // put back once the reset is done
   if (card) card.innerHTML = `
     <div class="login-logo" style="display:flex;align-items:center;gap:12px;line-height:1;margin-bottom:20px">
       <svg width="42" height="42" viewBox="0 0 100 100" fill="none" style="flex-shrink:0">
@@ -2230,12 +2232,17 @@ async function confirmPasswordReset() {
   const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
   if (next.length < 8) { showErr('Password must be at least 8 characters'); return; }
   if (next !== confirm) { showErr("Passwords don't match"); return; }
+  let session;
   try {
-    const session = await account('confirm-reset', {token, password: next});
-    history.replaceState(null, '', window.location.pathname); // drop ?reset=... from the URL
+    session = await account('confirm-reset', {token, password: next});
+  } catch(e) { showErr(e.message || 'Could not reset password — try again.'); return; }
+  history.replaceState(null, '', window.location.pathname); // drop ?reset=... from the URL
+  // enterApp() and signing out later both need the real login form, which the reset form replaced.
+  if (_loginCardNodes) document.querySelector('#login-screen .login-card').replaceChildren(..._loginCardNodes);
+  try {
     await startSession(session); // straight in — no need to re-type the password they just set
     toast('Password updated ✓');
-  } catch(e) { showErr(e.message || 'Could not reset password — try again.'); }
+  } catch(e) { showLoginError('Your new password is saved. Please sign in with it.'); }
 }
 
 function doLogout() {
