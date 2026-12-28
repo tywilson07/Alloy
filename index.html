@@ -772,6 +772,17 @@ body.cf-mode .pill-green { background: var(--cf-green-dim) !important; color: va
 .fs-phase{font-size:clamp(14px,3vw,36px);font-weight:900;letter-spacing:.18em;text-transform:uppercase;margin-top:clamp(6px,2vw,20px);color:#39d353;min-height:clamp(20px,4vw,56px);text-align:center}
 .fs-phase.rest-phase{color:#8a8a8a}
 .fs-rounds{font-size:clamp(14px,2.6vw,48px);font-weight:700;color:#ddd;margin-top:clamp(4px,1vw,10px);letter-spacing:.08em;text-align:center}
+.fs-people{width:100%;display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));column-gap:3vw;margin-top:2vh;font-size:min(3.6vw,calc(24vh / var(--rows,1)),52px);line-height:1.3;font-weight:800;color:rgba(255,255,255,.6)}
+.fs-people:empty{display:none}
+/* Make room for the names: a slightly smaller clock and tighter gaps */
+.has-people .fs-wod-name{margin-bottom:1vh}
+.has-people .fs-time{font-size:min(13vw,31vh)}
+.has-people .fs-phase:empty,.has-people .fs-rounds:empty{display:none}
+.fs-people div{display:flex;justify-content:space-between;gap:.6em;min-width:0}
+.fs-people span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fs-people b{font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fs-people .on{color:#fff}
+.fs-people .on b{color:#39d353}
 .fs-controls{position:fixed;bottom:clamp(14px,3vw,40px);left:50%;transform:translateX(-50%);display:flex;gap:clamp(8px,2vw,20px);opacity:0;transition:opacity .3s}
 #cf-fullscreen-timer:hover .fs-controls,.show-controls .fs-controls{opacity:1}
 .fs-btn{padding:clamp(8px,1.5vw,14px) clamp(18px,3vw,40px);border-radius:999px;border:2px solid #333;background:rgba(255,255,255,.06);color:#fff;font-size:clamp(11px,1.8vw,18px);font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;transition:all .15s;backdrop-filter:blur(8px)}
@@ -12608,6 +12619,8 @@ function cfFsSyncDisplay() {
     }
   }
 
+  cfFsRenderPeople();
+
   // Progress bar — some formats count up and some count down
   if (progressEl && _cfFsTotalSeconds > 0) {
     const t = Math.abs(_cfTimerSeconds), S = _cfSetup;
@@ -12624,7 +12637,8 @@ function cfFsSyncDisplay() {
   }
 
   // Sync start button
-  if (fsBtn) fsBtn.textContent = _cfTimerRunning ? 'Pause' : _wlbWorkoutStarted ? 'Resume' : 'Start';
+  if (fsBtn) fsBtn.textContent = _cfTimerRunning && cfOwnFinish() ? (_cfMyGroupTime != null ? 'Undo' : '✓ Finished')
+    : _cfTimerRunning ? 'Pause' : _wlbWorkoutStarted ? 'Resume' : 'Start';
 
   // What the athlete has to tap mid-workout, so they never need to leave this screen
   const stepBtn = document.getElementById('fs-step-btn');
@@ -12640,6 +12654,7 @@ function cfFsSyncDisplay() {
 function cfFsToggle() {
   // Opened from Show on TV before the workout began: start it properly, lead-in included
   if (!_wlbWorkoutStarted) { cfWODCardStart(); return; }
+  if (_cfTimerRunning && cfOwnFinish()) { cfFinishTapped(); return; }
   if (!_cfTimerRunning) cfUnlockIOSAudioSession(); // resuming: make sure sound still works
   cfToggleTimer(); // use main timer
   const fsBtn = document.getElementById('fs-start-btn');
@@ -12653,8 +12668,14 @@ function cfFsStep() {
   cfFsSyncDisplay();
 }
 
-function cfFsReset() {
+function cfResetTapped() {
+  if (_cfActiveGroupSession?.status === 'active') { toast('This clock is shared. Tap Done to leave the WOD'); return false; }
   cfResetTimer();
+  return true;
+}
+
+function cfFsReset() {
+  if (!cfResetTapped()) return;
   cfFsSyncDisplay();
   const fsBtn = document.getElementById('fs-start-btn');
   if (fsBtn) fsBtn.textContent = 'Start';
@@ -13488,6 +13509,8 @@ function wlbExitWODCard() {
   // upcoming score save, so leave it in place until cfLogScore()/cfLeaveGroupSession()
   // clears it (see ALLOY — GROUP / PARTNER WOD SESSIONS).
   if (_cfActiveGroupSession && !_wlbWorkoutStarted) cfLeaveGroupSession();
+  // Leaving mid-WOD: tell the others, so the clock isn't left waiting for me
+  else if (_cfTimerRunning && cfOwnFinish() && _cfMyGroupTime == null) cfSendFinish(-1);
   // On a natural finish, leave the TV Display showing the "Workout Complete" summary
   // (already pushed by cfTimerDone()) rather than resetting it — only a manual/early
   // exit (Reset/Exit tapped without finishing) should send the TV back to idle.
@@ -13758,6 +13781,17 @@ function wlbSyncWODCard() {
     if (_cfActiveGroupSession?.status === 'pending') cfRenderGroupWaitingPanel();
     else wcBtn.textContent = mainBtn.textContent;
     wcBtn.style.background = _cfTimerRunning ? 'var(--red)' : 'var(--cf-green)';
+    const finishing = _cfTimerRunning && cfOwnFinish(), done = finishing && _cfMyGroupTime != null;
+    if (finishing) {
+      wcBtn.textContent = done ? "↺ Undo, I'm not done" : '✓ Finished';
+      wcBtn.style.background = done ? 'var(--surface3)' : 'var(--cf-green)';
+      const statusEl = document.getElementById('wc-group-status');
+      if (statusEl) {
+        statusEl.style.display = '';
+        statusEl.textContent = cfGroupFinishText() + (done ? '. Wait here, or tap Done to log your score now.' : '');
+      }
+    }
+    wcBtn.style.color = done ? 'var(--text-primary)' : '#0d0d0d';
   }
   // Sync Next/Rest button on WOD card
   const wcNextBtn2 = document.getElementById('wc-next-interval-btn');
@@ -14516,6 +14550,11 @@ let _cfGroupSessionChannel = null;  // listens for updates to _cfActiveGroupSess
 let _cfGroupPoll = null;            // re-reads the session, in case a live update was missed
 let _cfGroupUpdateSeq = 0;          // so a slow re-read can't undo a newer update
 let _cfClockOffset = null;          // server clock minus this phone's clock, in ms
+let _cfGroupStartSeen = null;       // the start_at this phone has already acted on
+let _cfGroupLoading = false;        // joined, but the workout isn't on this phone's screen yet
+let _cfMyGroupTime = null;          // my own finish in seconds, while the shared clock keeps going
+let _cfMyFinishTap = 0;             // when I tapped it, so a double tap doesn't take it back
+let _cfGroupNames = {};             // user id -> name, for the "who's done" line
 let _cfInvitesSeen = new Set();     // invites dismissed on this device since it was opened
 let _cfSupaClient = null;           // shared Supabase JS client, lazily created (cfLoadSupabaseClient() already exists above for the TV route)
 
@@ -14760,19 +14799,24 @@ async function cfJoinGroupSession(sessionId) {
     const joined = Array.from(new Set([...(session.joined_ids||[]).map(String), String(currentUser.id)]));
     await db('cf_group_sessions','PATCH',{joined_ids: joined},`?id=eq.${sessionId}`);
     _cfActiveGroupSession = { ...session, joined_ids: joined };
+    _cfGroupLoading = true;
     cfSubscribeToGroupSession(sessionId);
     cfApplyGroupSnapshot(session.wod_snapshot);
     cfSetInviteButtonVisible(false);
     if (session.status === 'pending') toast('Joined — waiting for host to start');
     // Once the card is up, show the waiting state, or go straight in if it has already begun
-    setTimeout(() => { if (_cfActiveGroupSession?.id === sessionId) cfOnGroupSessionUpdate(_cfActiveGroupSession); }, 300);
-  } catch(e) { toast('Could not join — try again'); }
+    setTimeout(() => { _cfGroupLoading = false; if (_cfActiveGroupSession?.id === sessionId) cfOnGroupSessionUpdate(_cfActiveGroupSession); }, 300);
+  } catch(e) { _cfGroupLoading = false; toast('Could not join — try again'); }
 }
 
 // ── Shared session channel + update handling — drives BOTH the host's own screen
 // (Realtime echoes its own writes back) and every joined participant's, off one
 // code path, rather than a host-specific vs. participant-specific split. ──
 function cfSubscribeToGroupSession(sessionId) {
+  _cfGroupStartSeen = _cfMyGroupTime = null;
+  db('rpc/user_directory','GET',null,'?select=id,username,display_name').then(rows => {
+    _cfGroupNames = Object.fromEntries((rows||[]).map(u => [String(u.id), u.display_name || u.username]));
+  }).catch(()=>{});
   clearInterval(_cfGroupPoll);
   _cfGroupPoll = setInterval(cfRefreshGroupSession, 2000);
   cfGetSupaClient().then(supa => {
@@ -14784,26 +14828,112 @@ function cfSubscribeToGroupSession(sessionId) {
   }).catch(()=>{});
 }
 
-// Only needed until the clock starts, or while partners share one clock and one score
+// ── Finishing on your own time: For Time and Chipper ──
+// One shared clock runs on every phone until the last person finishes. Tapping Finished records
+// that person's time only. (Partner shares one score, and the other formats end together.)
+function cfOwnFinish() {
+  return _cfActiveGroupSession?.status === 'active' && ['For Time','Chipper'].includes(_cfCurrentFormat);
+}
+function cfFmtClock(sec) { return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`; }
+
+function cfFinishTapped() {
+  if (Date.now() - _cfMyFinishTap < 2000) return;
+  _cfMyFinishTap = Date.now();
+  if (_cfMyGroupTime == null) {
+    _cfMyGroupTime = _cfTimerSeconds;
+    cfBeepStart();
+    cfSendFinish(_cfMyGroupTime);
+  } else {
+    const had = _cfMyGroupTime;
+    _cfMyGroupTime = null;
+    cfSendFinish(null).then(sent => {
+      if (sent || _cfMyGroupTime != null || !cfOwnFinish()) return;
+      _cfMyGroupTime = had;
+      toast("Couldn't undo that. Try again");
+    });
+  }
+  wlbSyncWODCard();
+  if (_cfFsActive) cfFsSyncDisplay();
+}
+
+// If this doesn't get through, my time is safe here and cfRefreshGroupSession() sends it again
+async function cfSendFinish(seconds) {
+  const id = _cfActiveGroupSession?.id;
+  try {
+    const row = (await db('rpc/finish_group_wod','POST',{p_session:id, p_seconds:seconds}))?.[0];
+    if (row) cfOnGroupSessionUpdate(row);
+    return !!row;
+  } catch(e) { return false; }
+}
+
+// Everyone in the workout, under the big clock: finishers first in order, then who's still going
+function cfFsRenderPeople() {
+  const el = document.getElementById('fs-people');
+  if (!el) return;
+  const s = _cfActiveGroupSession;
+  let html = '', rows = 1, cols = 1;
+  if (s && ['pending','active'].includes(s.status) && (s.participant_ids||[]).length > 1) {
+    const me = String(currentUser.id), joined = (s.joined_ids||[]).map(String), waiting = s.status === 'pending';
+    const own = ['For Time','Chipper'].includes(s.format);
+    const people = (waiting ? s.participant_ids : s.joined_ids).map(id => {
+      id = String(id);
+      const t = id === me ? _cfMyGroupTime : s.finishes?.[id];
+      const name = _cfGroupNames[id] || (id === me ? 'You' : 'Partner');
+      if (waiting) return joined.includes(id) ? { name, say: 'Ready', on: 1, sort: 0 } : { name, say: 'Invited', sort: 1 };
+      if (!own) return { name, say: '', sort: 0 };
+      return t == null ? { name, say: 'Going', sort: 1e6 } : t < 0 ? { name, say: 'Left', sort: 2e6 } : { name, say: cfFmtClock(t), on: 1, sort: t };
+    }).sort((a, b) => a.sort - b.sort);
+    cols = people.length > 4 ? 2 : 1;
+    rows = Math.ceil(people.length / cols);
+    html = people.map(p => `<div class="${p.on ? 'on' : ''}"><span>${esc(p.name)}</span><b>${esc(p.say)}</b></div>`).join('');
+  }
+  if (el._html === html) return;
+  el._html = html;
+  el.innerHTML = html;
+  el.parentElement.classList.toggle('has-people', !!html);
+  el.style.setProperty('--rows', rows);
+  el.style.setProperty('--cols', cols);
+}
+
+// "You 8:42 ✓ · Sam still going"
+function cfGroupFinishText() {
+  const s = _cfActiveGroupSession, me = String(currentUser.id);
+  return (s.joined_ids||[]).map(String).sort((a,b) => (b === me) - (a === me)).map(id => {
+    const t = id === me ? _cfMyGroupTime : s.finishes?.[id], name = id === me ? 'You' : _cfGroupNames[id] || 'Partner';
+    return t == null ? `${name} still going` : t < 0 ? `${name} left` : `${name} ${cfFmtClock(t)} ✓`;
+  }).join('  ·  ');
+}
+
+// Only needed until the clock starts, while people are finishing, or while partners share one clock and one score
 async function cfRefreshGroupSession() {
   const s = _cfActiveGroupSession;
   if (!s?.id || document.visibilityState !== 'visible') return;
-  if (s.status !== 'pending' && !(s.status === 'active' && (s.format === 'Partner' || _cfCountdownInterval))) return;
+  if (s.status !== 'pending' && !(s.status === 'active' && (s.format === 'Partner' || cfOwnFinish() || _cfCountdownInterval))) return;
   const seq = _cfGroupUpdateSeq;
   try {
     const fresh = (await db('cf_group_sessions','GET',null,`?id=eq.${s.id}&select=*`))?.[0];
     if (!fresh || seq !== _cfGroupUpdateSeq || _cfActiveGroupSession?.id !== s.id) return;
-    const key = x => JSON.stringify([x.status, x.start_at && +new Date(x.start_at), (x.joined_ids||[]).length, x.stopped_elapsed, !!x.final_score]);
+    const key = x => JSON.stringify([x.status, x.start_at && +new Date(x.start_at), (x.joined_ids||[]).length, x.stopped_elapsed, !!x.final_score, Object.entries(x.finishes||{}).sort()]);
     if (key(fresh) !== key(_cfActiveGroupSession)) cfOnGroupSessionUpdate(fresh);
+    if (cfOwnFinish() && _cfMyGroupTime != null && fresh.finishes?.[currentUser.id] == null && Date.now() - _cfMyFinishTap > 3000) cfSendFinish(_cfMyGroupTime);
   } catch(e) {}
 }
 
 function cfOnGroupSessionUpdate(session) {
   if (!_cfActiveGroupSession || _cfActiveGroupSession.id !== session.id) return; // left it already
   _cfGroupUpdateSeq++;
+  if (_cfGroupLoading) { _cfActiveGroupSession = session; return; } // acted on once it's loaded
   const prevStoppedElapsed = _cfActiveGroupSession.stopped_elapsed;
+  const wasDone = _cfActiveGroupSession.finishes || {};
   _cfActiveGroupSession = session;
-  if (session.status === 'active' && session.start_at) cfSyncGroupStart(session.start_at);
+  for (const [id, t] of Object.entries(session.finishes || {})) {
+    if (id !== String(currentUser.id) && wasDone[id] == null && t >= 0) toast(`${_cfGroupNames[id] || 'Partner'} finished in ${cfFmtClock(t)}`);
+  }
+  if (session.status === 'pending') _cfGroupStartSeen = null;
+  if (session.status === 'active' && session.start_at) {
+    const at = +new Date(session.start_at);
+    if (at !== _cfGroupStartSeen) { _cfGroupStartSeen = at; cfSyncGroupStart(session.start_at); }
+  }
   else if (session.status === 'pending') {
     if (_cfCountdownInterval) { cfCancelCountdown(true); if (!cfIsGroupHost()) toast('The host stopped the countdown'); }
     cfRenderGroupWaitingPanel();
@@ -14914,7 +15044,7 @@ function cfLeaveGroupSession() {
     db('cf_group_sessions','PATCH',{status:'cancelled'},`?id=eq.${_cfActiveGroupSession.id}`).catch(()=>{});
   }
   if (_cfGroupSessionChannel) { try { _cfGroupSessionChannel.unsubscribe(); } catch(e) {} _cfGroupSessionChannel = null; }
-  _cfActiveGroupSession = null;
+  _cfActiveGroupSession = _cfMyGroupTime = null;
   const startBtn = document.getElementById('wc-start-btn');
   if (startBtn) { startBtn.textContent = '▶ Start'; startBtn.disabled = false; startBtn.style.opacity = ''; }
   const statusEl = document.getElementById('wc-group-status');
@@ -14980,6 +15110,10 @@ async function cfLogPartnerScore(wodName, score, rx, notes, feel) {
 // flip it to a read-only view instead of leaving it open to a duplicate submit.
 function cfHandleGroupSessionFinished(session) {
   _cfActiveGroupSession = session;
+  if (session.format !== 'Partner') { // the last person just finished
+    if (_cfTimerRunning) cfTimerDone("Everyone's done! Log your score below.");
+    return;
+  }
   if (!session.final_score || String(session.final_score.logged_by) === String(currentUser.id)) return;
   const wodInput = document.getElementById('cf-score-wod');
   const scoreInput = document.getElementById('cf-score-value');
@@ -17923,6 +18057,7 @@ function cfSpeak(text) {
 // Single entry point for starting timer from WOD card or timer block
 
 function cfWODCardStart() {
+  if (_cfTimerRunning && cfOwnFinish()) { cfFinishTapped(); return; }
   // Unlock the SHARED context (the one cfBeep actually plays through) synchronously
   // within this tap's gesture — a throwaway context unlocked here would do nothing
   // for beeps fired later from setInterval, since iOS unlock is per-context-instance.
@@ -18362,7 +18497,7 @@ function cfUpdateTabataDisplay() {
 // apart, so the TV Display gets a "Workout Complete" summary instead of just going idle.
 let _cfWorkoutJustFinished = false;
 
-function cfTimerDone() {
+function cfTimerDone(msg) {
   clearInterval(_cfTimerInterval);
   _cfTimerRunning = false;
   cfReleaseWakeLock(); // workout done — screen can sleep again
@@ -18370,7 +18505,7 @@ function cfTimerDone() {
   const btn = document.getElementById('cf-timer-start-btn');
   if (btn) { btn.textContent = 'Done ✓'; btn.style.background = 'var(--cf-green)'; }
   cfAutoFillScore();
-  toast("Time's up! Log your score below.");
+  toast(msg || "Time's up! Log your score below.");
   _cfWorkoutJustFinished = true;
   // Push the "done"+finished state to the TV Display right now, rather than waiting for
   // the next scheduled push — wlbExitWODCard() below fires in less time than the push
@@ -18588,7 +18723,7 @@ function cfAutoFillScore() {
     scoreVal.value = `${_cfRounds}+${_cfReps}`;
   } else if (['For Time','Chipper','Partner'].includes(_cfCurrentFormat)) {
     // _cfTimerSeconds is elapsed time directly now, capped or not (see cfTimerTick()).
-    const elapsed = _cfTimerSeconds;
+    const elapsed = _cfMyGroupTime ?? _cfTimerSeconds; // group WODs: my finish, not the shared clock
     const m = Math.floor(elapsed/60), s = elapsed%60;
     if (elapsed > 0) scoreVal.value = `${m}:${String(s).padStart(2,'0')}`;
   }
@@ -19188,7 +19323,7 @@ const _alloyOrigEnterApp = typeof enterApp === 'function' ? enterApp : null;
     <button id="wc-start-btn" class="btn btn-primary" onclick="cfWODCardStart()" style="grid-column:1/-1;background:var(--cf-green);color:#0d0d0d;font-weight:900;font-size:16px;padding:14px">▶ Start</button>
     <!-- Redo current interval/rest — shown during an active Intervals workout, doesn't touch other splits or position -->
     <button id="wc-redo-interval-btn" onclick="cfRedoIntervalStage()" style="display:none;grid-column:1/-1;background:none;border:1px solid var(--border);border-radius:var(--radius);color:var(--text-muted);font-weight:700;font-size:13px;padding:10px;cursor:pointer">↺ Redo Interval</button>
-    <button class="btn btn-white" onclick="cfResetTimer();wlbSyncWODCard()">Reset</button>
+    <button class="btn btn-white" onclick="cfResetTapped();wlbSyncWODCard()">Reset</button>
     <button class="btn btn-ghost" onclick="wlbExitWODCard()">✕ Done</button>
   </div>
 
@@ -19208,6 +19343,7 @@ const _alloyOrigEnterApp = typeof enterApp === 'function' ? enterApp : null;
       <div class="fs-time" id="fs-time">0:00</div>
       <div class="fs-phase" id="fs-phase"></div>
       <div class="fs-rounds" id="fs-rounds"></div>
+      <div class="fs-people" id="fs-people"></div>
     </div>
     <div class="fs-right-panel" id="fs-right-panel"></div>
     <div class="fs-progress-bar" id="fs-progress-bar" style="width:0%"></div>
