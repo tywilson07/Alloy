@@ -900,7 +900,7 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
     <div style="font-size:12px;color:var(--gray-500);text-align:center;margin-bottom:10px">New here? Create an account.</div>
     <div class="field"><label>Username</label><input id="reg-user" placeholder="Choose a username" autocapitalize="none" autocomplete="username"></div>
     <div class="field"><label>Email</label><input id="reg-email" type="email" placeholder="you@example.com" autocapitalize="none" autocomplete="email"></div>
-    <div class="field"><label>Password</label><input id="reg-pass" type="password" placeholder="Choose a password"></div>
+    <div class="field"><label>Password</label><input id="reg-pass" type="password" placeholder="At least 8 characters" autocomplete="new-password"></div>
     <button class="btn btn-white btn-full" onclick="doRegister()">Create Account</button>
   </div>
 </div>
@@ -1934,18 +1934,103 @@ async function callAI(type, payload) {
   return data.result; // raw string, caller parses JSON
 }
 
+// ── Session ──
+// Logins are Supabase Auth sessions: a short-lived access token sent with every request, plus a
+// refresh token that swaps for a new pair when it runs out. The database decides what each
+// person can see from that token, so nothing here is trusted on its own.
+const AUTH_KEY = 'alloy_auth';
+let _authRefreshing = null;
+
+function authGet() { try { return JSON.parse(localStorage.getItem(AUTH_KEY)); } catch { return null; } }
+function authSet(s) {
+  localStorage.setItem(AUTH_KEY, JSON.stringify({
+    access_token: s.access_token, refresh_token: s.refresh_token,
+    expires_at: s.expires_at || Math.floor(Date.now()/1000) + (s.expires_in || 3600)
+  }));
+}
+function authClear() { localStorage.removeItem(AUTH_KEY); }
+
+async function authRefresh(staleToken) {
+  if (_authRefreshing) return _authRefreshing;
+  const run = async () => {
+    const s = authGet();
+    if (!s) return null;
+    // Another tab may have refreshed while this one waited for the lock — refresh tokens are
+    // single-use, so use what it saved instead of spending ours again.
+    if (s.access_token !== staleToken && s.expires_at - 60 > Date.now()/1000) return s.access_token;
+    const res = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'apikey': SUPA_KEY},
+      body: JSON.stringify({refresh_token: s.refresh_token})
+    });
+    if (res.ok) { const next = await res.json(); authSet(next); return next.access_token; }
+    if (res.status === 400 || res.status === 401 || res.status === 403) { authExpired(); return null; }
+    throw new Error(`Could not refresh session (${res.status})`); // server hiccup — keep the session, try again later
+  };
+  _authRefreshing = (navigator.locks ? navigator.locks.request('alloy-auth-refresh', run) : run())
+    .finally(() => { _authRefreshing = null; });
+  return _authRefreshing;
+}
+
+async function authToken() {
+  const s = authGet();
+  if (!s) return null;
+  if (s.expires_at - 60 > Date.now()/1000) return s.access_token;
+  return authRefresh(s.access_token);
+}
+
+function authExpired() {
+  authClear();
+  if (currentUser) doLogout();
+  showLoginError('Your session has ended — please sign in again.');
+}
+
+// Everything that has to happen on the server: login, signup, resets, email/password changes.
+async function account(action, payload={}) {
+  const token = (action === 'change-password' || action === 'change-email') ? await authToken() : null;
+  let res;
+  try {
+    res = await fetch(`${SUPA_URL}/functions/v1/account`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'apikey': SUPA_KEY, 'Authorization': `Bearer ${token || SUPA_KEY}`},
+      body: JSON.stringify({action, ...payload})
+    });
+  } catch(e) { throw new Error('Connection error — check your internet'); }
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong — try again');
+  return data;
+}
+
+// Save a fresh session, load that person's profile, and go in.
+async function startSession(session) {
+  authSet(session);
+  const rows = await db('users','GET',null,`?id=eq.${session.user_id}&select=*`);
+  if (!rows?.length) { authClear(); throw new Error('Could not load your profile'); }
+  currentUser = rows[0];
+  saveSession(currentUser);
+  enterApp();
+}
+
 async function db(table, method='GET', body=null, query='') {
   const url = `${SUPA_URL}/rest/v1/${table}${query}`;
-  const res = await fetch(url, {
+  const send = token => fetch(url, {
     method,
     headers: {
       'apikey': SUPA_KEY,
-      'Authorization': `Bearer ${SUPA_KEY}`,
+      'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
       'Prefer': method==='POST' ? 'return=representation' : '',
     },
     body: body ? JSON.stringify(body) : null
   });
+  let token = await authToken();
+  if (!token) throw new Error('Not signed in');
+  let res = await send(token);
+  if (res.status === 401) { // rejected early (e.g. this device's clock is off) — refresh once and retry
+    token = await authRefresh(token);
+    if (!token) throw new Error('Not signed in');
+    res = await send(token);
+  }
   if (!res.ok) {
     const err = await res.json().catch(()=>({}));
     throw new Error(err.message || `DB error ${res.status}`);
@@ -1954,10 +2039,15 @@ async function db(table, method='GET', body=null, query='') {
   return res.json();
 }
 
-// Simple password hash (bcrypt not available client-side; use SHA-256)
-async function hashPassword(pass) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pass));
-  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+// The TV board has no login; these two read-only calls return only what it draws.
+async function tvRpc(fn, params) {
+  const res = await fetch(`${SUPA_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {'apikey': SUPA_KEY, 'Authorization': `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify(params)
+  });
+  if (!res.ok) throw new Error(`TV error ${res.status}`);
+  return res.json();
 }
 
 // ═══════════════════════════════════════════════════
@@ -2026,73 +2116,27 @@ function clearSession() { localStorage.removeItem('notch_user'); }
 
 async function doLogin() {
   const identifier = document.getElementById('login-user').value.trim().toLowerCase();
-  const pass     = document.getElementById('login-pass').value;
-  if (!identifier || !pass) { showLoginError('Enter username and password'); return; }
+  const password   = document.getElementById('login-pass').value;
+  if (!identifier || !password) { showLoginError('Enter username and password'); return; }
   try {
-    const hash = await hashPassword(pass);
-    // Accepts either username or email in the same field — lets people log in with
-    // whichever they remember, without needing two separate login forms.
-    const idEnc = encodeURIComponent(identifier);
-    const rows = await db('users','GET',null,`?or=(username.eq.${idEnc},email.eq.${idEnc})&password_hash=eq.${hash}&select=*`);
-    if (!rows || rows.length === 0) { showLoginError('Incorrect username or password'); return; }
-    currentUser = rows[0];
-    // Load display_name if not already in row
-    if (typeof currentUser.display_name === 'undefined') currentUser.display_name = null;
-    saveSession(currentUser);
-    enterApp();
-  } catch(e) {
-    const msg = e.message || '';
-    if (msg.includes('401') || msg.includes('403') || msg.includes('Invalid API key')) {
-      showLoginError('API key error — check Supabase credentials');
-    } else if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
-      showLoginError('Connection error — check your internet');
-    } else {
-      showLoginError('Error: ' + (msg || 'Unknown error'));
-    }
-    console.error('Login error:', e);
-  }
+    await startSession(await account('login', {identifier, password})); // username or email, same field
+  } catch(e) { showLoginError(e.message || 'Could not sign in — try again'); }
 }
 
 async function doRegister() {
   const username = document.getElementById('reg-user').value.trim().toLowerCase();
   const email    = document.getElementById('reg-email').value.trim().toLowerCase();
-  const pass     = document.getElementById('reg-pass').value;
-  if (!username || !email || !pass) { showLoginError('Fill in all fields to register'); return; }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showLoginError('Enter a valid email address'); return; }
-  if (pass.length < 6) { showLoginError('Password must be at least 6 characters'); return; }
+  const password = document.getElementById('reg-pass').value;
+  if (!username || !email || !password) { showLoginError('Fill in all fields to register'); return; }
+  if (password.length < 8) { showLoginError('Password must be at least 8 characters'); return; }
   try {
-    const hash = await hashPassword(pass);
-    // Check if username or email is taken (email uniqueness matters here too — a reset
-    // request by email couldn't tell whose password to reset otherwise).
-    const existing = await db('users','GET',null,`?or=(username.eq.${encodeURIComponent(username)},email.eq.${encodeURIComponent(email)})&select=username,email`);
-    if (existing && existing.length > 0) {
-      const taken = existing.find(u => u.username === username);
-      showLoginError(taken ? 'That username is already taken' : 'That email is already registered');
-      return;
-    }
-    const rows = await db('users','POST',{username, email, password_hash:hash, role:'athlete'});
-    currentUser = rows[0];
-    saveSession(currentUser);
-    enterApp();
-  } catch(e) {
-    const msg = e.message || '';
-    if (msg.includes('401') || msg.includes('403') || msg.includes('Invalid API key')) {
-      showLoginError('API key error — check Supabase credentials');
-    } else {
-      showLoginError('Registration failed: ' + (msg || 'try again'));
-    }
-    console.error('Register error:', e);
-  }
+    await startSession(await account('signup', {username, email, password}));
+  } catch(e) { showLoginError(e.message || 'Registration failed — try again'); }
 }
 
 // ── Forgot Password ──
-// Sending the actual email is server-side (a Supabase Edge Function, request-password-reset,
-// using Resend — needs Tyler's Resend API key set as a function secret before this can
-// actually deliver anything; the request/UI side here works regardless). Confirming a reset
-// (below, PASSWORD-RESET CONFIRM) is handled entirely client-side once a valid token exists —
-// no Edge Function needed for that half, same table-level trust as every other write in this
-// app (RLS is off everywhere, so validating the token and updating the password can both
-// happen directly from the browser).
+// Both halves are server-side (the `account` Edge Function): it emails a one-time link, and
+// checks that link again before setting the new password.
 function openForgotPassword() {
   document.getElementById('modal-title').textContent = '🔑 Reset Password';
   document.getElementById('modal-body').innerHTML = `
@@ -2118,12 +2162,13 @@ async function requestPasswordReset() {
   if (!identifier) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
   try {
-    await fetch(`${SUPA_URL}/functions/v1/request-password-reset`, {
-      method: 'POST',
-      headers: {'Content-Type':'application/json', 'Authorization':`Bearer ${SUPA_KEY}`, 'apikey': SUPA_KEY},
-      body: JSON.stringify({identifier})
-    });
-  } catch(e) { /* fall through to the same generic message either way */ }
+    await account('request-reset', {identifier});
+  } catch(e) {
+    // Only connection trouble and "too many attempts" land here — neither says whether the account exists.
+    if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = 'var(--red, #ff5a5a)'; msgEl.textContent = e.message; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Send Reset Link'; }
+    return;
+  }
   // Always the same message regardless of what actually happened server-side — never confirm
   // or deny whether that username/email exists (standard practice against account enumeration
   // via a password-reset form).
@@ -2155,17 +2200,16 @@ async function checkPasswordResetLink() {
     </div>
     <div id="reset-status" style="font-size:13px;color:var(--text-secondary);margin-bottom:16px">Checking your reset link...</div>
     <div id="reset-form" style="display:none">
-      <div class="field"><label>New Password</label><input id="reset-pw-new" type="password" placeholder="At least 6 characters" autocomplete="new-password"></div>
+      <div class="field"><label>New Password</label><input id="reset-pw-new" type="password" placeholder="At least 8 characters" autocomplete="new-password"></div>
       <div class="field"><label>Confirm New Password</label><input id="reset-pw-confirm" type="password" placeholder="Re-enter new password" autocomplete="new-password"></div>
       <div id="reset-error" class="error-msg" style="display:none"></div>
-      <button class="btn btn-primary btn-full" onclick="confirmPasswordReset('${token.replace(/'/g,"\\'")}')" style="margin-top:6px">Set New Password</button>
+      <button class="btn btn-primary btn-full" onclick="confirmPasswordReset()" style="margin-top:6px">Set New Password</button>
     </div>`;
   try {
-    const rows = await db('password_resets','GET',null,`?token=eq.${encodeURIComponent(token)}&select=*`);
-    const reset = rows?.[0];
+    const {valid} = await account('check-reset', {token});
     const statusEl = document.getElementById('reset-status');
     const formEl = document.getElementById('reset-form');
-    if (!reset || reset.used_at || new Date(reset.expires_at) < new Date()) {
+    if (!valid) {
       if (statusEl) statusEl.innerHTML = `This reset link is invalid or has expired.<br><br><button class="btn btn-ghost btn-sm" onclick="window.location.href=window.location.pathname">Back to Sign In</button>`;
       return true;
     }
@@ -2178,49 +2222,35 @@ async function checkPasswordResetLink() {
   return true;
 }
 
-async function confirmPasswordReset(token) {
+async function confirmPasswordReset() {
+  const token = new URLSearchParams(window.location.search).get('reset');
   const next = document.getElementById('reset-pw-new')?.value || '';
   const confirm = document.getElementById('reset-pw-confirm')?.value || '';
   const errEl = document.getElementById('reset-error');
   const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
-  if (next.length < 6) { showErr('Password must be at least 6 characters'); return; }
+  if (next.length < 8) { showErr('Password must be at least 8 characters'); return; }
   if (next !== confirm) { showErr("Passwords don't match"); return; }
   try {
-    // Re-check the token right before using it — it's already been validated once when this
-    // screen loaded, but re-verifying here closes the gap where it could've expired or been
-    // used (e.g. in another tab) in between.
-    const rows = await db('password_resets','GET',null,`?token=eq.${encodeURIComponent(token)}&select=*`);
-    const reset = rows?.[0];
-    if (!reset || reset.used_at || new Date(reset.expires_at) < new Date()) {
-      showErr('This reset link is no longer valid — request a new one.');
-      return;
-    }
-    const newHash = await hashPassword(next);
-    await db('users','PATCH',{password_hash:newHash},`?id=eq.${reset.user_id}`);
-    await db('password_resets','PATCH',{used_at:new Date().toISOString()},`?id=eq.${reset.id}`);
-    // Log them straight in, same as doRegister() does after creating a fresh account —
-    // no reason to make them re-type the password they just set.
-    const userRows = await db('users','GET',null,`?id=eq.${reset.user_id}&select=*`);
-    currentUser = userRows?.[0];
-    if (currentUser) {
-      saveSession(currentUser);
-      history.replaceState(null, '', window.location.pathname); // drop ?reset=... from the URL
-      toast('Password updated ✓');
-      enterApp();
-    } else {
-      showErr('Password updated, but auto-login failed — please sign in.');
-    }
-  } catch(e) { showErr('Could not reset password — try again.'); console.error(e); }
+    const session = await account('confirm-reset', {token, password: next});
+    history.replaceState(null, '', window.location.pathname); // drop ?reset=... from the URL
+    await startSession(session); // straight in — no need to re-type the password they just set
+    toast('Password updated ✓');
+  } catch(e) { showErr(e.message || 'Could not reset password — try again.'); }
 }
 
 function doLogout() {
-  // Tear down the app-wide message listener — otherwise it keeps running under the
-  // outgoing user's identity if someone else logs in on the same device without a
-  // full page reload, and would misattribute/leak "new message" notices.
-  if (_msgGlobalChannel) { try { _msgGlobalChannel.unsubscribe(); } catch(e) {} _msgGlobalChannel = null; }
+  // Tear down every live listener — otherwise they keep running under the outgoing user's
+  // identity if someone else logs in on the same device without a full page reload.
+  _msgGlobalChannel = null;
   msgUnsubscribe();
+  cfDropSupaClient();
+  const auth = authGet();
+  authClear();
   clearSession();
   currentUser = null;
+  if (auth) fetch(`${SUPA_URL}/auth/v1/logout?scope=local`, {
+    method: 'POST', headers: {'apikey': SUPA_KEY, 'Authorization': `Bearer ${auth.access_token}`}
+  }).catch(()=>{});
   msgBubbleUpdateVisibility(); // hide the floating bubble immediately rather than waiting for the interval
   document.getElementById('login-screen').classList.remove('hidden');
   document.getElementById('login-pass').value = '';
@@ -7409,7 +7439,7 @@ async function msgLoadCounterparts() {
   if (currentUser.role === 'admin') {
     return await db('users','GET',null,'?select=id,username,display_name&role=neq.admin&order=username');
   }
-  return await db('users','GET',null,'?select=id,username,display_name&role=eq.admin&order=username');
+  return await db('rpc/user_directory','GET',null,'?select=id,username,display_name&role=eq.admin&order=username');
 }
 
 async function renderMessagesView() {
@@ -7566,19 +7596,19 @@ async function msgSend() {
     // Realtime will also echo this back and re-render — reload directly too so the
     // sender sees their own message immediately even if Realtime is slow/unavailable.
     await msgLoadThread();
-    msgTriggerPush(_msgActiveConvId, currentUser.id, text);
+    msgTriggerPush(_msgActiveConvId, text);
   } catch(e) { toast('Message failed to send'); input.value = text; }
 }
 
 // Fire-and-forget call to the send-push Edge Function — actually delivering the push
 // notification server-side (so it works even if the recipient's app is closed) is
 // its job, not this one's. Never allowed to affect whether the message itself sent.
-function msgTriggerPush(conversationId, senderId, body) {
-  fetch(`${SUPA_URL}/functions/v1/send-push`, {
+function msgTriggerPush(conversationId, body) {
+  authToken().then(token => token && fetch(`${SUPA_URL}/functions/v1/send-push`, {
     method: 'POST',
-    headers: {'Content-Type':'application/json', 'Authorization':`Bearer ${SUPA_KEY}`, 'apikey': SUPA_KEY},
-    body: JSON.stringify({conversationId, senderId, body})
-  }).catch(()=>{}); // best-effort — push not landing should never surface as an error to the sender
+    headers: {'Content-Type':'application/json', 'Authorization':`Bearer ${token}`, 'apikey': SUPA_KEY},
+    body: JSON.stringify({conversationId, body})
+  })).catch(()=>{}); // best-effort — push not landing should never surface as an error to the sender
 }
 
 async function msgMarkRead() {
@@ -7593,8 +7623,7 @@ async function msgSubscribe() {
   if (!_msgActiveConvId) return;
   const convId = _msgActiveConvId;
   try {
-    await cfLoadSupabaseClient();
-    const supa = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+    const supa = await cfGetSupaClient();
     _msgChannel = supa.channel('messages-' + convId)
       .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages', filter:`conversation_id=eq.${convId}`}, () => {
         if (_msgActiveConvId !== convId) return; // thread was switched/closed before this arrived
@@ -7663,8 +7692,7 @@ async function msgStartGlobalListener() {
   if (_msgGlobalChannel || !currentUser) return;
   try {
     await msgRefreshUnreadBadge(); // populate _msgMyConvIds before the first event can arrive
-    await cfLoadSupabaseClient();
-    const supa = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+    const supa = await cfGetSupaClient();
     // No server-side filter here on purpose — Realtime filters are single-column equality only,
     // and "is this one of my conversations" needs a join messages doesn't carry columns for.
     // Cheap client-side check against _msgMyConvIds instead; one channel total regardless of
@@ -7685,7 +7713,7 @@ async function msgHandleGlobalInsert(m) {
   // subscription (msgSubscribe/msgLoadThread) handle rendering it — just avoid a redundant toast.
   if (m.conversation_id === _msgActiveConvId) return;
   try {
-    const sender = await db('users','GET',null,`?id=eq.${m.sender_id}&select=username,display_name`);
+    const sender = await db('rpc/user_directory','GET',null,`?id=eq.${m.sender_id}&select=username,display_name`);
     const name = sender?.[0]?.display_name || sender?.[0]?.username || 'Someone';
     toast(`💬 New message from ${name}`);
   } catch(e) { toast('💬 New message'); }
@@ -7761,18 +7789,11 @@ async function pushSubscribe() {
       });
     }
     const raw = sub.toJSON();
-    try {
-      await db('push_subscriptions','POST',{
-        user_id: currentUser.id, endpoint: raw.endpoint,
-        p256dh: raw.keys.p256dh, auth: raw.keys.auth, user_agent: navigator.userAgent
-      });
-    } catch(e) {
-      // endpoint already on file (re-enabling on a device that was already subscribed, possibly
-      // under a different account before) — update it to point at this user instead of erroring.
-      await db('push_subscriptions','PATCH',{
-        user_id: currentUser.id, p256dh: raw.keys.p256dh, auth: raw.keys.auth, user_agent: navigator.userAgent
-      },`?endpoint=eq.${encodeURIComponent(raw.endpoint)}`);
-    }
+    // Also takes over an endpoint already on file (this device was subscribed before, possibly
+    // under a different account).
+    await db('rpc/claim_push_subscription','POST',{
+      p_endpoint: raw.endpoint, p_p256dh: raw.keys.p256dh, p_auth: raw.keys.auth, p_user_agent: navigator.userAgent
+    });
     toast('Notifications enabled ✓');
     renderPushStatus();
   } catch(e) {
@@ -11153,6 +11174,10 @@ async function openChangeEmail() {
       <label>Email</label>
       <input id="email-input" type="email" value="${current}" placeholder="you@example.com" style="font-size:16px;padding:10px;font-family:var(--font)">
     </div>
+    <div class="field">
+      <label>Current Password</label>
+      <input id="email-pw" type="password" placeholder="••••••••" autocomplete="current-password">
+    </div>
     <div id="email-change-error" class="error-msg" style="display:none;margin-top:6px"></div>`;
   document.getElementById('modal-footer').innerHTML = `
     <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -11161,25 +11186,20 @@ async function openChangeEmail() {
 }
 
 async function saveEmail() {
-  const raw = document.getElementById('email-input')?.value?.trim() || '';
-  const val = raw ? raw.toLowerCase() : null;
+  const email = (document.getElementById('email-input')?.value || '').trim().toLowerCase();
+  const current_password = document.getElementById('email-pw')?.value || '';
   const errEl = document.getElementById('email-change-error');
   const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
-  if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) { showErr('Enter a valid email address'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showErr('Enter a valid email address'); return; }
+  if (!current_password) { showErr('Enter your current password'); return; }
   try {
-    // Each email can only be tied to one account — otherwise a reset request by email
-    // couldn't tell whose password to actually reset.
-    if (val) {
-      const existing = await db('users','GET',null,`?email=eq.${encodeURIComponent(val)}&id=neq.${currentUser.id}&select=id`);
-      if (existing?.length) { showErr('That email is already on another account'); return; }
-    }
-    await db('users','PATCH',{email:val},`?id=eq.${currentUser.id}`);
-    currentUser.email = val;
+    authSet(await account('change-email', {email, current_password}));
+    currentUser.email = email;
     saveSession(currentUser);
     closeModal();
     renderSettings();
-    toast(val ? 'Email saved ✓' : 'Email removed');
-  } catch(e) { showErr('Could not save — try again'); console.error(e); }
+    toast('Email saved ✓');
+  } catch(e) { showErr(e.message || 'Could not save — try again'); }
 }
 
 async function openChangePassword() {
@@ -11191,7 +11211,7 @@ async function openChangePassword() {
     </div>
     <div class="field">
       <label>New Password</label>
-      <input id="pw-new" type="password" placeholder="At least 6 characters" autocomplete="new-password">
+      <input id="pw-new" type="password" placeholder="At least 8 characters" autocomplete="new-password">
     </div>
     <div class="field">
       <label>Confirm New Password</label>
@@ -11211,20 +11231,13 @@ async function saveNewPassword() {
   const errEl = document.getElementById('pw-change-error');
   const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
   if (!current || !next || !confirm) { showErr('Fill in all three fields'); return; }
-  if (next.length < 6) { showErr('New password must be at least 6 characters'); return; }
+  if (next.length < 8) { showErr('New password must be at least 8 characters'); return; }
   if (next !== confirm) { showErr("New passwords don't match"); return; }
   try {
-    const currentHash = await hashPassword(current);
-    // currentUser was loaded with select=* at login, so password_hash is already in memory —
-    // no extra round-trip needed just to verify the current password.
-    if (currentHash !== currentUser.password_hash) { showErr('Current password is incorrect'); return; }
-    const newHash = await hashPassword(next);
-    await db('users','PATCH',{password_hash:newHash},`?id=eq.${currentUser.id}`);
-    currentUser.password_hash = newHash;
-    saveSession(currentUser);
+    authSet(await account('change-password', {current_password: current, new_password: next}));
     closeModal();
     toast('Password changed ✓');
-  } catch(e) { showErr('Could not change password — try again'); console.error(e); }
+  } catch(e) { showErr(e.message || 'Could not change password — try again'); }
 }
 
 function renderSettings() {
@@ -11654,16 +11667,22 @@ if (window.ALLOY_TV_USERNAME) {
   checkPasswordResetLink();
 } else {
   const saved=loadSession();
-  if(saved){
+  if(saved && authGet()){
     // Re-fetch from DB to pick up any role changes since last login
     db('users','GET',null,`?id=eq.${saved.id}&select=*`).then(rows=>{
-      currentUser = (rows&&rows.length) ? rows[0] : saved;
+      if (!rows?.length) { authClear(); clearSession(); showLoginError('Please sign in again.'); return; }
+      currentUser = rows[0];
       saveSession(currentUser);
       enterApp();
     }).catch(()=>{
+      if (!authGet()) return; // session was refused, login screen is already showing
       // Offline or error — fall back to cached session
       currentUser=saved; enterApp();
     });
+  } else if (saved) {
+    // Signed in before the switch to secure logins — old passwords no longer work.
+    clearSession();
+    showLoginError('We\'ve upgraded account security. Tap "Forgot password?" below to set a new password — all your data is still here.');
   }
 }
 
@@ -13368,11 +13387,13 @@ let _cfLiveSyncInterval = null;
 // its behavior for every other caller, this is a small dedicated fetch just for this.
 async function cfUpsertLiveState(stateObj) {
   try {
+    const token = await authToken();
+    if (!token || !currentUser) return;
     await fetch(`${SUPA_URL}/rest/v1/cf_live_session?on_conflict=user_id`, {
       method: 'POST',
       headers: {
         'apikey': SUPA_KEY,
-        'Authorization': `Bearer ${SUPA_KEY}`,
+        'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates,return=minimal',
       },
@@ -13490,6 +13511,17 @@ function cfTVShowSoundPrompt() {
   document.getElementById('cf-fullscreen-timer')?.appendChild(btn);
 }
 
+// The board isn't signed in, so it asks for the latest state twice a second (as often as the
+// phone sends it) instead of listening on a live channel. `fetchOnce` returns false to stop.
+async function cfTVPoll(fetchOnce) {
+  for (;;) {
+    let wait = 500;
+    try { if (await fetchOnce() === false) return; }
+    catch(e) { wait = 3000; }
+    await new Promise(r => setTimeout(r, wait));
+  }
+}
+
 async function cfInitTVDisplay(username) {
   // Read-only board — no timer controls make sense here
   const controls = document.querySelector('#cf-fullscreen-timer .fs-controls');
@@ -13500,18 +13532,6 @@ async function cfInitTVDisplay(username) {
   cfTVShowSoundPrompt();
   cfShowTVMessage('Connecting…');
 
-  let userId;
-  try {
-    const rows = await db('users', 'GET', null, `?username=eq.${encodeURIComponent(username)}&select=id`);
-    if (!rows || !rows.length) { cfShowTVMessage('No user found: ' + username); return; }
-    userId = rows[0].id;
-  } catch(e) { cfShowTVMessage('Could not reach Alloy'); return; }
-
-  try {
-    await cfLoadSupabaseClient();
-  } catch(e) { cfShowTVMessage('Could not load live connection'); return; }
-
-  const supa = window.supabase.createClient(SUPA_URL, SUPA_KEY);
   let lastUpdateMs = 0;
 
   const staleEl = document.createElement('div');
@@ -13520,23 +13540,21 @@ async function cfInitTVDisplay(username) {
   staleEl.textContent = '⚠ Not currently connected';
   document.getElementById('cf-fullscreen-timer')?.appendChild(staleEl);
 
+  let lastSeen = null;
   const renderFromRow = (row) => {
-    if (!row) return;
+    if (!row || row.updated_at === lastSeen) return;
+    lastSeen = row.updated_at;
     lastUpdateMs = row.updated_at ? new Date(row.updated_at).getTime() : Date.now();
     if (staleEl) staleEl.style.display = 'none';
     cfTVReceiveState(row.state);
   };
 
-  try {
-    const rows = await db('cf_live_session', 'GET', null, `?user_id=eq.${userId}&select=*`);
-    if (rows && rows.length) renderFromRow(rows[0]);
-    else cfShowTVMessage('Waiting for a workout to start…');
-  } catch(e) { cfShowTVMessage('Waiting for a workout to start…'); }
-
-  supa.channel('tv-' + userId)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'cf_live_session', filter: `user_id=eq.${userId}` },
-      payload => renderFromRow(payload.new))
-    .subscribe();
+  cfTVPoll(async () => {
+    const live = await tvRpc('tv_solo', {p_username: username});
+    if (!live.found) { cfShowTVMessage('No user found: ' + username); return false; }
+    if (live.state) renderFromRow(live);
+    else if (!lastUpdateMs) cfShowTVMessage('Waiting for a workout to start…');
+  });
 
   setInterval(() => {
     if (staleEl) staleEl.style.display = (lastUpdateMs && Date.now() - lastUpdateMs > 10000) ? '' : 'none';
@@ -13965,8 +13983,17 @@ let _cfSupaClient = null;           // shared Supabase JS client, lazily created
 async function cfGetSupaClient() {
   if (_cfSupaClient) return _cfSupaClient;
   await cfLoadSupabaseClient();
-  _cfSupaClient = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+  // Realtime applies the same access rules as everything else, so it needs the login token too
+  // (asked for again whenever the client reconnects or renews it).
+  if (!_cfSupaClient) _cfSupaClient = window.supabase.createClient(SUPA_URL, SUPA_KEY, {accessToken: authToken});
   return _cfSupaClient;
+}
+
+function cfDropSupaClient() {
+  if (_cfSupaClient) { try { _cfSupaClient.removeAllChannels(); } catch(e) {} }
+  _cfSupaClient = null;
+  _cfGroupInviteChannel = null;
+  _cfGroupSessionChannel = null;
 }
 
 function cfSetInviteButtonVisible(visible) {
@@ -14041,7 +14068,7 @@ function cfApplyGroupSnapshot(snapshot) {
 // ── Host: create + send an invite ──
 async function cfLoadInvitableUsers() {
   try {
-    const rows = await db('users','GET',null,'?select=id,username,display_name&order=username.asc');
+    const rows = await db('rpc/user_directory','GET',null,'?select=id,username,display_name&order=username.asc');
     return (rows||[]).filter(u => String(u.id) !== String(currentUser.id));
   } catch(e) { return []; }
 }
@@ -14347,40 +14374,26 @@ async function cfInitTVGroupDisplay(sessionId) {
 
   let session;
   try {
-    const rows = await db('cf_group_sessions','GET',null,`?id=eq.${sessionId}&select=*`);
-    session = rows?.[0];
+    session = await tvRpc('tv_group', {p_session: sessionId});
     if (!session) { cfShowTVMessage('Group session not found'); return; }
   } catch(e) { cfShowTVMessage('Could not reach Alloy'); return; }
-
-  let users = [];
-  try {
-    users = await db('users','GET',null,`?id=in.(${(session.participant_ids||[]).join(',')})&select=id,username,display_name`) || [];
-  } catch(e) {}
-  const nameById = {};
-  users.forEach(u => nameById[u.id] = u.display_name||u.username);
-
-  try { await cfLoadSupabaseClient(); } catch(e) { cfShowTVMessage('Could not load live connection'); return; }
-  const supa = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+  const nameById = session.names || {};
 
   cfBuildGroupTVLayout(session, nameById);
   cfTVShowSoundPrompt();
 
-  const lastUpdateByUser = {};
+  const lastUpdateByUser = {}, lastSeenByUser = {};
   const renderFromRow = (row) => {
-    if (!row) return;
+    if (!row || row.updated_at === lastSeenByUser[row.user_id]) return;
+    lastSeenByUser[row.user_id] = row.updated_at;
     lastUpdateByUser[row.user_id] = row.updated_at ? new Date(row.updated_at).getTime() : Date.now();
     cfRenderGroupAthletePanel(row.user_id, row.state);
   };
 
-  try {
-    const rows = await db('cf_live_session','GET',null,`?session_id=eq.${sessionId}&select=*`);
-    (rows||[]).forEach(renderFromRow);
-  } catch(e) {}
-
-  supa.channel('tv-group-' + sessionId)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'cf_live_session', filter: `session_id=eq.${sessionId}` },
-      payload => renderFromRow(payload.new))
-    .subscribe();
+  cfTVPoll(async () => {
+    const latest = await tvRpc('tv_group', {p_session: sessionId});
+    (latest?.rows || []).forEach(renderFromRow);
+  });
 
   setInterval(() => {
     document.querySelectorAll('.tv-group-panel').forEach(panel => {
