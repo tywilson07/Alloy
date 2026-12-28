@@ -767,13 +767,13 @@ body.cf-mode .pill-green { background: var(--cf-green-dim) !important; color: va
 .fs-time{font-family:'Barlow Condensed','JetBrains Mono',monospace;font-size:clamp(90px,14vw,260px);font-weight:900;letter-spacing:-.02em;line-height:.85;color:#39d353;font-variant-numeric:tabular-nums;transition:color .3s}
 .fs-time.warning{color:#FFB800}
 .fs-time.done{color:#fff}
-.fs-time.rest{color:#444}
+.fs-time.rest{color:#8a8a8a}
 .fs-phase{font-size:clamp(14px,3vw,36px);font-weight:900;letter-spacing:.18em;text-transform:uppercase;margin-top:clamp(6px,2vw,20px);color:#39d353;min-height:clamp(20px,4vw,56px);text-align:center}
-.fs-phase.rest-phase{color:#444}
-.fs-rounds{font-size:clamp(12px,2vw,24px);font-weight:700;color:#333;margin-top:clamp(4px,1vw,10px);letter-spacing:.08em;text-align:center}
+.fs-phase.rest-phase{color:#8a8a8a}
+.fs-rounds{font-size:clamp(14px,2.6vw,48px);font-weight:700;color:#ddd;margin-top:clamp(4px,1vw,10px);letter-spacing:.08em;text-align:center}
 .fs-controls{position:fixed;bottom:clamp(14px,3vw,40px);left:50%;transform:translateX(-50%);display:flex;gap:clamp(8px,2vw,20px);opacity:0;transition:opacity .3s}
 #cf-fullscreen-timer:hover .fs-controls,.show-controls .fs-controls{opacity:1}
-.fs-btn{padding:clamp(8px,1.5vw,14px) clamp(18px,3vw,40px);border-radius:999px;border:2px solid #333;background:rgba(255,255,255,.06);color:#fff;font-size:clamp(11px,1.8vw,18px);font-weight:800;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:all .15s;backdrop-filter:blur(8px)}
+.fs-btn{padding:clamp(8px,1.5vw,14px) clamp(18px,3vw,40px);border-radius:999px;border:2px solid #333;background:rgba(255,255,255,.06);color:#fff;font-size:clamp(11px,1.8vw,18px);font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;cursor:pointer;transition:all .15s;backdrop-filter:blur(8px)}
 .fs-btn:hover{background:rgba(255,255,255,.14);border-color:#39d353}
 .fs-btn.primary{background:#39d353;border-color:#39d353;color:#0d0d0d}
 .fs-btn.primary:hover{background:#5fff78}
@@ -781,6 +781,48 @@ body.cf-mode .pill-green { background: var(--cf-green-dim) !important; color: va
 #cf-fullscreen-timer:hover .fs-exit-btn{opacity:1}
 .fs-exit-btn:hover{color:#fff;background:rgba(255,255,255,.15)}
 .fs-progress-bar{position:fixed;bottom:6vh;left:0;height:clamp(3px,.5vw,6px);background:#39d353;transition:width 1s linear;border-radius:0 999px 999px 0}
+
+/* Hidden timer buttons must not catch the tap that's meant to reveal them */
+.fs-controls,.fs-exit-btn{pointer-events:none}
+#cf-fullscreen-timer:hover .fs-controls,#cf-fullscreen-timer:hover .fs-exit-btn,.show-controls .fs-controls,.show-controls .fs-exit-btn{pointer-events:auto}
+.show-controls .fs-exit-btn{opacity:1}
+
+/* A phone held sideways is shorter than this card, so it has to scroll */
+#completion-screen{overflow-y:auto;align-items:safe center}
+
+/* ── SHOW ON TV: big sideways view of the current lift, meant to be screen-mirrored ──
+   Sized in vmin so it looks the same on any phone, and fills the TV the same way. */
+#tv-lift{display:none;position:fixed;inset:0;z-index:590;background:#0d0d0d;color:#fff;padding:5vmin 6vmin;gap:6vmin}
+#tv-lift.active{display:flex}
+#tv-lift .tv-main{flex:1.25;min-width:0;display:flex;flex-direction:column;justify-content:center}
+#tv-lift .tv-side{flex:1;min-width:0;display:flex;flex-direction:column;border-left:1px solid rgba(255,255,255,.12);padding-left:5vmin}
+#tv-lift .tv-kicker{font-size:3.6vmin;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tv-lift .tv-name{font-family:'Barlow Condensed',-apple-system,sans-serif;font-size:12vmin;line-height:.98;font-weight:900;text-transform:uppercase;margin:1vmin 0 1.5vmin;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#tv-lift .tv-set{font-size:5vmin;font-weight:800;color:var(--orange)}
+#tv-lift .tv-nums{display:flex;align-items:flex-end;gap:3vmin;margin:2.5vmin 0}
+#tv-lift .tv-num{flex:1;min-width:0;text-align:center}
+#tv-lift .tv-num input{width:100%;background:none;border:none;outline:none;color:#fff;text-align:center;font-family:'Barlow Condensed',var(--mono);font-size:20vmin;line-height:1;height:19vmin;font-weight:900;padding:0;-moz-appearance:textfield}
+#tv-lift .tv-num input::placeholder{color:rgba(255,255,255,.5)}
+#tv-lift .tv-num input::-webkit-inner-spin-button{display:none}
+#tv-lift .tv-lbl{display:flex;align-items:center;justify-content:center;gap:2.5vmin;font-size:3.6vmin;font-weight:800;text-transform:uppercase;color:rgba(255,255,255,.55);white-space:nowrap}
+#tv-lift button{font-family:var(--font);cursor:pointer;border:none;font-weight:800}
+#tv-lift .tv-step{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:24px;flex-shrink:0}
+#tv-lift .tv-go{background:var(--orange);color:#fff;border-radius:3vmin;min-height:max(48px,13vmin);font-size:5.5vmin;padding:0 4vmin}
+#tv-lift .tv-go.done{background:#39d353;color:#0d0d0d}
+#tv-lift .tv-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;gap:1.4vmin}
+#tv-lift .tv-row{display:flex;align-items:center;justify-content:space-between;gap:3vmin;width:100%;text-align:left;background:rgba(255,255,255,.06);color:#fff;border-radius:2vmin;padding:1.8vmin 3vmin;font-size:5vmin;border:2px solid transparent;flex-shrink:0}
+#tv-lift .tv-row.cur{border-color:var(--orange)}
+#tv-lift .tv-row.ok{color:#39d353}
+#tv-lift .tv-next{font-size:4vmin;font-weight:700;color:rgba(255,255,255,.6);margin:2vmin 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tv-lift .tv-nav{display:flex;gap:2vmin}
+#tv-lift .tv-nav button{flex:1;min-height:44px;border-radius:2vmin;background:rgba(255,255,255,.1);color:#fff;font-size:max(13px,4vmin)}
+#tv-turn{display:none;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:10000;width:max-content;max-width:88vw;background:var(--orange);color:#fff;border-radius:14px;padding:10px 18px;font-size:13px;font-weight:700;text-align:center;pointer-events:none}
+@media (orientation:portrait){
+  body.tv-on #tv-turn{display:block}
+  #tv-lift{flex-direction:column;padding-bottom:118px}
+  #tv-lift .tv-main{flex:none}
+  #tv-lift .tv-side{border-left:none;padding-left:0}
+}
 
 /* Fixed mode pill — mobile only, always left of More */
 #fixed-mode-pill {
@@ -1823,6 +1865,7 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
         <div class="wm-title" id="wm-title">Workout</div>
         <div style="display:flex;align-items:center;gap:8px">
           <span id="wm-ex-counter" style="font-size:12px;color:var(--text-muted)"></span>
+          <button class="btn btn-ghost btn-sm" onclick="openTVSheet('lift')" title="Show on TV">📺 TV</button>
           <button class="btn btn-ghost btn-sm" onclick="exitWorkoutMode()">✕ Exit</button>
         </div>
       </div>
@@ -1851,6 +1894,10 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
     <button class="btn btn-primary" id="wm-next-btn" onclick="wmNextAction()" style="flex:2">Next ›</button>
   </div>
 </div>
+
+<!-- SHOW ON TV -->
+<div id="tv-lift"></div>
+<div id="tv-turn">Turn your phone sideways to fill the TV<br><span style="font-weight:500">Not turning? Switch off your phone's rotation lock</span></div>
 
 <!-- COMPLETION SCREEN -->
 <div id="completion-screen">
@@ -6733,6 +6780,7 @@ function startWorkoutMode() {
 }
 
 function exitWorkoutMode() {
+  tvLiftOff();
   document.getElementById('workout-mode').classList.remove('show');
   releaseWakeLock();
   const planned = _logDayName
@@ -6745,6 +6793,158 @@ function exitWorkoutMode() {
 
 let _wmIsLastScreen = false;
 let _wmNavCount = 0;
+
+// ═══════════════════════════════════════════════════
+// SHOW ON TV
+// The athlete mirrors their phone and Alloy fills the screen with a big sideways view. A web app
+// can't put a separate picture on a TV from an iPhone, so the phone has to stay on this view.
+// It doubles as the remote: everything needed mid-workout can be tapped here.
+// ═══════════════════════════════════════════════════
+let _tvOn = false;   // the screen is being shown on a TV
+let _tvLift = false; // the big lift view is open
+
+function openTVSheet(kind) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), android = /Android/.test(navigator.userAgent);
+  const steps = (title, list) => `<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin:4px 0 8px">${title}</div>
+    <ol style="margin:0 0 14px;padding-left:20px;font-size:14px;line-height:1.6;color:var(--text-primary)">${list.map(t=>`<li>${t}</li>`).join('')}</ol>`;
+  const iosSteps = steps('On iPhone', [
+    'Swipe down from the top right corner of your screen.',
+    'Tap <strong>Screen Mirroring</strong> (two overlapping rectangles) and pick your TV.',
+    'Make sure the rotation lock (a lock with an arrow) is off.']);
+  const androidSteps = steps('On Android', [
+    'Swipe down twice from the top of your screen.',
+    'Tap <strong>Smart View</strong>, <strong>Cast</strong> or <strong>Screen Cast</strong>. The name depends on the phone.',
+    'Pick your TV and choose your <strong>whole screen</strong> if it asks.']);
+  let host = document.getElementById('tv-sheet');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'tv-sheet';
+    host.className = 'modal-overlay';
+    host.style.zIndex = '1100'; // above the WOD card
+    host.onclick = e => { if (e.target === host) closeTVSheet(); };
+    document.body.appendChild(host);
+  }
+  host.innerHTML = `
+    <div class="modal" style="max-width:440px">
+      <div class="modal-header"><div class="modal-title">📺 Show on TV</div><button class="close-btn" aria-label="Close" onclick="closeTVSheet()">✕</button></div>
+      <div class="modal-body">
+        ${ios ? iosSteps : android ? androidSteps : iosSteps + androidSteps}
+        <details style="font-size:13px;color:var(--text-secondary)">
+          <summary style="cursor:pointer;font-weight:700">My TV isn't in the list</summary>
+          <p style="margin:8px 0 0;line-height:1.5">The phone and TV must be on the same Wi-Fi. ${android?'':'On a Roku, open Settings on the TV and check that <strong>Apple AirPlay</strong> is on. '}${ios?'':'On a Roku, open Settings, then System, then <strong>Screen mirroring</strong>, and set it to Prompt or Always allow. '}Some older TVs can't do this.</p>
+        </details>
+        <p style="font-size:12.5px;color:var(--text-muted);margin:12px 0 0;line-height:1.5">Texts and calls can show on the TV while you're mirroring. Turning on Do Not Disturb hides them.</p>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary btn-full" onclick="tvStart('${kind==='wod'?'wod':'lift'}')">Go full screen</button></div>
+    </div>`;
+  host.style.display = 'flex';
+}
+function closeTVSheet() { const h = document.getElementById('tv-sheet'); if (h) h.style.display = 'none'; }
+
+function tvStart(kind) {
+  closeTVSheet();
+  _tvOn = true;
+  document.body.classList.add('tv-on');
+  tvTurnScreen();
+  if (kind === 'wod') { cfEnterFullscreen(); return; }
+  _tvLift = true;
+  document.getElementById('tv-lift').classList.add('active');
+  renderWorkoutMode();
+}
+// Android can turn the screen for them. iPhones don't allow it, so #tv-turn asks instead.
+async function tvTurnScreen() {
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch(e) {}
+  try { if (_tvOn) await screen.orientation.lock('landscape'); } catch(e) {}
+}
+function tvLeave() {
+  _tvOn = false;
+  document.body.classList.remove('tv-on');
+  try { screen.orientation?.unlock?.(); } catch(e) {}
+  if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+}
+function tvLiftOff() {
+  if (!_tvLift) return;
+  _tvLift = false;
+  document.getElementById('tv-lift').classList.remove('active');
+  tvLeave();
+}
+
+function tvCurrentSet(ex) { return (ex.sets||[]).findIndex(s=>!s.done); }
+// Keep the normal workout screen's box in step: checking a set off reads from it
+function tvType(ei, si, field, val) {
+  wmSyncSet(ei, si, field, val);
+  const box = document.getElementById(`wm-set-${si}`)?.querySelectorAll('.wm-input')[field==='r'?1:0];
+  if (box) box.value = val;
+  saveDraft();
+}
+function tvStep(ei, si, field, by) {
+  const ex = _logExercises[ei], now = parseFloat(ex.sets[si][field] || setHints(ex, si)[field]) || 0;
+  tvType(ei, si, field, String(Math.max(0, now + by)));
+  renderWorkoutMode();
+}
+
+function renderTVLift(navItems) {
+  const cur = navItems[_wmCurrentIdx], next = navItems[_wmCurrentIdx+1];
+  const title = document.getElementById('wm-title').textContent;
+  const kicker = `${title} · ${document.getElementById('wm-ex-counter').textContent}`;
+  let main = '', side = '';
+  if (cur.isWrapUp) {
+    const left = navItems.filter(n=>!n.isWrapUp && !n.done);
+    main = `<div class="tv-name">${left.length ? 'Almost there' : 'All done!'}</div>
+      <button class="tv-go done" onclick="wmNextAction()">Save Workout</button>`;
+    side = left.map(n=>`<button class="tv-row" onclick="_wmCurrentIdx=${navItems.indexOf(n)};renderWorkoutMode()"><span>${esc(n.label)}</span><span>›</span></button>`).join('');
+  } else if (cur.isSection) {
+    const items = _logExercises.filter(e=>e.section===cur.section);
+    main = `<div class="tv-name">${esc(cur.label.replace(/^\S+\s/,''))}</div>
+      ${cur.done ? `<button class="tv-go" onclick="wmNavigate(1)">Next ›</button>`
+        : `<button class="tv-go done" onclick="wmToggleSection('${escJs(cur.section)}')">✓ Mark All Done</button>`}`;
+    side = items.map(e=>`<button class="tv-row ${e.done?'ok':''}" onclick="wmToggleSimple(${_logExercises.indexOf(e)})"><span>${esc(e.name)}</span><span>${e.done?'✓':''}</span></button>`).join('');
+  } else if (cur.ex.type !== 'strength') {
+    main = `<div class="tv-name">${esc(cur.ex.name)}</div>
+      <div class="tv-set" style="margin-bottom:3vmin">${cur.done ? '✓ Done' : 'Enter your results on the normal screen'}</div>
+      <button class="tv-go" onclick="${cur.done ? 'wmNavigate(1)' : 'tvLiftOff()'}">${cur.done ? 'Next ›' : 'Enter results'}</button>`;
+  } else {
+    const ex = cur.ex, ei = _logExercises.indexOf(ex), si = tvCurrentSet(ex), kind = setKind(ex);
+    const target = ex.targetReps ? ` · Target ${ex.targetReps} reps` : '';
+    main = `<div class="tv-name">${esc(ex.name)}</div>`;
+    if (si < 0) {
+      main += `<div class="tv-set" style="color:#39d353;margin-bottom:4vmin">✓ ${ex.sets.length} of ${ex.sets.length} sets done</div>
+        <button class="tv-go" onclick="wmNavigate(1)">Next ›</button>`;
+    } else {
+      const s = ex.sets[si], hint = setHints(ex, si), prev = getPrevSetResult(ex.name, si);
+      const num = (f, label, by, ph) => `<div class="tv-num">
+          <input id="tv-in-${f}" type="number" inputmode="decimal" min="0" value="${esc(s[f]||'')}" placeholder="${esc(ph)}" onfocus="this.select()" oninput="tvType(${ei},${si},'${f}',this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+          <div class="tv-lbl"><button class="tv-step" aria-label="Less" onclick="tvStep(${ei},${si},'${f}',-${by})">−</button>${label}<button class="tv-step" aria-label="More" onclick="tvStep(${ei},${si},'${f}',${by})">+</button></div>
+        </div>`;
+      main += `<div class="tv-set">Set ${si+1} of ${ex.sets.length}${esc(target)}</div>
+        <div class="tv-nums">
+          ${num('w', kind==='height'?'Inches':kind==='assisted'?'Help lb':kind==='bodyweight'?'Added lb':'lb', kind==='height'?1:5, hint.w || (kind==='bodyweight'?'BW':'–'))}
+          ${num('r', 'Reps', 1, hint.r || '–')}
+        </div>
+        <button class="tv-go" onclick="wmToggleSet(${ei},${si})">✓ Set Done${prev?` <span style="opacity:.75;font-weight:600">· last time ${esc(prev)}</span>`:''}</button>`;
+    }
+    side = ex.sets.map((s,k)=>{
+      const h = setHints(ex, k), shown = {w: s.w || h.w, r: s.r || h.r};
+      return s.done
+        ? `<button class="tv-row ok" onclick="wmToggleSet(${ei},${k})"><span>Set ${k+1}</span><span>${esc(fmtSet(kind, s))} ✓</span></button>`
+        : `<div class="tv-row ${k===si?'cur':''}"><span>Set ${k+1}</span><span style="opacity:.6">${shown.r ? esc(fmtSet(kind, shown)) : ''}</span></div>`;
+    }).join('');
+  }
+  document.getElementById('tv-lift').innerHTML = `
+    <div class="tv-main"><div class="tv-kicker">${esc(kicker)}</div>${main}</div>
+    <div class="tv-side">
+      <div class="tv-list">${side}</div>
+      <div class="tv-next">${next && !next.isWrapUp ? 'Next: ' + esc(next.label) : ''}</div>
+      <div class="tv-nav">
+        <button onclick="wmNavigate(-1)" ${_wmCurrentIdx===0?'disabled style="opacity:.35"':''}>‹ Prev</button>
+        <button onclick="tvLiftOff()">✕ Close</button>
+        <button onclick="wmNavigate(1)" ${!next?'disabled style="opacity:.35"':''}>Next ›</button>
+      </div>
+    </div>`;
+  // Keep the set being worked on in view when there are a lot of them
+  document.querySelector('#tv-lift .tv-row.cur')?.scrollIntoView({block:'nearest'});
+}
 
 function wmNextAction() {
   if (_wmIsLastScreen) {
@@ -6861,6 +7061,7 @@ function renderWorkoutMode() {
   _wmIsLastScreen = isLast;
   const nb=document.getElementById('wm-next-btn');
   if(nb) nb.textContent = isLast ? '💾 Save Workout' : 'Next ›';
+  if(_tvLift) renderTVLift(navItems);
   } catch(err) {
     console.error('renderWorkoutMode error:', err);
     document.getElementById('wm-body').innerHTML = `<div style="padding:20px;color:var(--red);font-size:13px">Error: ${esc(err.message)}</div>`;
@@ -7170,7 +7371,8 @@ function wmToggleSet(ei,si){
   if(inps[1])ex.sets[si].r=inps[1].value;
   const missing=checkOffSet(ex,si);
   renderWorkoutMode();
-  if(missing) document.getElementById(`wm-set-${si}`)?.querySelectorAll('.wm-input')[missing==='r'?1:0]?.focus();
+  if(missing) (_tvLift ? document.getElementById('tv-in-'+missing)
+    : document.getElementById(`wm-set-${si}`)?.querySelectorAll('.wm-input')[missing==='r'?1:0])?.focus();
 }
 
 // ── SWIPE TO DONE on set rows ──
@@ -7417,6 +7619,7 @@ async function loadWMCues(detailsEl, exerciseName) {
 // ═══════════════════════════════════════════════════
 
 function initTouchDrag() {
+  let _touchClone = null; // the floating copy that follows the finger
   document.addEventListener('touchstart', e => {
     const dot = e.target.closest('.cal-dot-logged');
     if (!dot) return;
@@ -8518,6 +8721,12 @@ function renderHelp() {
         <div class="help-card-body">
           Tap <span class="help-badge help-badge-gray">▶ Start Workout</span> at the top of the day. Training on a different day than planned? Open that day and tap <span class="help-badge help-badge-gray">▶ Do This Today</span>. This launches the full-screen workout interface built for actual gym use.
           <div class="help-tip"><span>💡</span><div>Data you've already entered carries over into workout mode — and back again if you exit. Switch between them freely.</div></div>
+        </div>
+      </div>
+      <div class="help-card">
+        <div class="help-card-title">📺 Show your workout on a TV</div>
+        <div class="help-card-body">
+          In a workout or on a WOD, tap <span class="help-badge help-badge-gray">📺 TV</span>. Alloy shows how to mirror your phone, then fills the screen with a big view you can read from across the room. Turn your phone sideways, and keep using it to check off sets.
         </div>
       </div>
       <div class="help-card">
@@ -12182,9 +12391,13 @@ function _cfEnterFullscreenCore() {
   // the Fullscreen API on non-<video> elements — webkitRequestFullscreen there throws
   // synchronously instead of failing quietly, so this must never be allowed to propagate
   // and abort whatever called cfEnterFullscreen() (e.g. starting the workout timer).
+  // The whole page goes full screen, not just the timer, so the countdown and messages still
+  // show on top of it. Show on TV does this itself, because it also has to turn the screen.
   try {
-    if (fs.requestFullscreen) fs.requestFullscreen().catch(()=>{});
-    else if (fs.webkitRequestFullscreen) fs.webkitRequestFullscreen();
+    const page = document.documentElement;
+    if (_tvOn || document.fullscreenElement) { /* already handled */ }
+    else if (page.requestFullscreen) page.requestFullscreen().catch(()=>{});
+    else if (page.webkitRequestFullscreen) page.webkitRequestFullscreen();
   } catch(e) {}
 
   // Set WOD name and format
@@ -12214,6 +12427,7 @@ function _cfEnterFullscreenCore() {
   cfFsSyncDisplay();
 
   // Keep fullscreen display in sync with main timer
+  clearInterval(_cfFsSyncInterval); // it may already be open when Start is tapped
   _cfFsSyncInterval = setInterval(cfFsSyncDisplay, 250);
 }
 
@@ -12222,18 +12436,23 @@ function cfExitFullscreen() {
   clearInterval(_cfFsSyncInterval);
   const fs = document.getElementById('cf-fullscreen-timer');
   if (fs) fs.classList.remove('active');
-  if (document.exitFullscreen) document.exitFullscreen().catch(()=>{});
-  else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  tvLeave();
 }
 
 // Exit fullscreen if user presses Escape or device exits fullscreen
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && _cfFsActive) cfExitFullscreen();
+  if (document.fullscreenElement) return;
+  if (_cfFsActive) cfExitFullscreen();
+  if (_tvLift) tvLiftOff();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && _cfFsActive) cfExitFullscreen();
+  if (e.key === 'Escape' && _tvLift) tvLiftOff();
   if (e.key === ' ' && _cfFsActive) { cfFsToggle(); e.preventDefault(); }
 });
+
+// Turning the phone changes how much room the workout has
+window.addEventListener('resize', () => { if (_cfFsActive) cfFitTVMovements(); });
 
 let _cfFsSyncInterval = null;
 
@@ -12308,12 +12527,14 @@ function cfFsSyncDisplay() {
     }
   }
 
-  // Progress bar — capped For Time/Chipper/Partner's _cfTimerSeconds is already
-  // elapsed time (counts up), unlike AMRAP/Tabata/EMOM which count down within
-  // _cfFsTotalSeconds, so it doesn't need the total-minus-remaining flip.
+  // Progress bar — some formats count up and some count down
   if (progressEl && _cfFsTotalSeconds > 0) {
-    const isCappedFT = ['For Time','Chipper','Partner'].includes(_cfCurrentFormat) && _cfSetup.capEnabled;
-    const elapsed = isCappedFT ? Math.abs(_cfTimerSeconds) : _cfFsTotalSeconds - Math.abs(_cfTimerSeconds);
+    const t = Math.abs(_cfTimerSeconds), S = _cfSetup;
+    const countsUp = _cfCurrentFormat === 'EMOM' || (['For Time','Chipper','Partner'].includes(_cfCurrentFormat) && S.capEnabled);
+    const elapsed = !_wlbWorkoutStarted ? 0 : countsUp ? t
+      // Tabata's clock only covers the current work or rest stretch
+      : _cfCurrentFormat === 'Tabata' ? (S.tabataRoundsDone||0) * (S.tabataWork + S.tabataRest) + (S.tabataPhase === 'rest' ? S.tabataWork + S.tabataRest - t : S.tabataWork - t)
+      : _cfFsTotalSeconds - t;
     const pct = Math.max(0, Math.min(100, (elapsed / _cfFsTotalSeconds) * 100));
     progressEl.style.width = pct + '%';
     // Color shifts as time runs out
@@ -12322,13 +12543,32 @@ function cfFsSyncDisplay() {
   }
 
   // Sync start button
-  if (fsBtn) fsBtn.textContent = _cfTimerRunning ? 'Pause' : (_cfTimerSeconds === 0 ? 'Start' : 'Resume');
+  if (fsBtn) fsBtn.textContent = _cfTimerRunning ? 'Pause' : _wlbWorkoutStarted ? 'Resume' : 'Start';
+
+  // What the athlete has to tap mid-workout, so they never need to leave this screen
+  const stepBtn = document.getElementById('fs-step-btn');
+  if (stepBtn) {
+    const label = !_cfTimerRunning ? '' : _cfCurrentFormat === 'AMRAP' ? '+1 Round'
+      : _cfCurrentFormat !== 'Intervals' ? '' : _wlbIntervalPhase === 'rest' ? 'Skip Rest' : '✓ Interval Done';
+    stepBtn.style.display = label ? '' : 'none';
+    stepBtn.textContent = label;
+  }
+  if (_cfCurrentFormat === 'EMOM' && _wlbIsEmomStation) cfFsRenderMovements();
 }
 
 function cfFsToggle() {
+  // Opened from Show on TV before the workout began: start it properly, lead-in included
+  if (!_wlbWorkoutStarted) { cfWODCardStart(); return; }
   cfToggleTimer(); // use main timer
   const fsBtn = document.getElementById('fs-start-btn');
   if (fsBtn) fsBtn.textContent = _cfTimerRunning ? 'Pause' : 'Resume';
+}
+
+function cfFsStep() {
+  if (_cfCurrentFormat === 'AMRAP') cfAdjustRounds(1);
+  else if (_wlbIntervalPhase === 'rest') cfSkipRest();
+  else cfEndIntervalWork();
+  cfFsSyncDisplay();
 }
 
 function cfFsReset() {
@@ -13488,14 +13728,11 @@ function cfFitTVMovements() {
   const panel = document.getElementById('fs-right-panel');
   const content = document.getElementById('fs-wod-movements');
   if (!panel || !content) return;
-  panel.style.setProperty('--fs-scale', '1');
-  requestAnimationFrame(() => {
-    const overflow = content.scrollHeight - panel.clientHeight;
-    if (overflow > 2) {
-      const scale = Math.max(0.55, panel.clientHeight / content.scrollHeight);
-      panel.style.setProperty('--fs-scale', scale.toFixed(3));
-    }
-  });
+  // Start as big as the screen allows and come down until it all fits, so a short workout
+  // is readable from across the room and a long one still shows every line.
+  let scale = Math.max(1, Math.min(3.2, window.innerWidth / 440));
+  const fits = () => { panel.style.setProperty('--fs-scale', scale.toFixed(2)); return content.scrollHeight <= panel.clientHeight + 2; };
+  while (!fits() && scale > 0.55) scale = Math.max(0.55, scale - 0.15);
 }
 
 // Shared by both the local mirroring path (cfFsRenderMovements) and the remote TV
@@ -13559,7 +13796,7 @@ function cfFsRenderMovements() {
     html = cfBuildIntervalDisplayHTML(_wlbIntervals, _wlbCurrentInterval, _wlbIntervalSplits, wtUnit);
   } else {
     if (['For Time','Chipper','Partner'].includes(_cfCurrentFormat) && _wlbRounds > 1) html += `<div style="font-size:calc(11px * var(--fs-scale,1));font-weight:800;text-transform:uppercase;letter-spacing:1.5px;color:rgba(255,255,255,.5);margin-bottom:calc(12px * var(--fs-scale,1));text-align:center">${esc(_wlbRounds)} ROUNDS</div>`;
-    html += _wlbMovements.map(mv => {
+    const lines = list => (list||[]).map(mv => {
       if (!mv.name) return '';
       const wt = mv.weight ? ` @ ${mv.weight} ${wtUnit}` : '';
       const unit = mv.unit && mv.unit !== 'reps' ? ' ' + mv.unit : '';
@@ -13568,6 +13805,21 @@ function cfFsRenderMovements() {
         <span style="font-size:calc(16px * var(--fs-scale,1));font-weight:800;color:#fff">${esc(mv.name)}${esc(unit)}${esc(wt)}</span>
       </div>`;
     }).join('');
+    const label = t => `<div style="font-size:calc(11px * var(--fs-scale,1));font-weight:800;text-transform:uppercase;letter-spacing:1.5px;color:rgba(255,255,255,.55);margin:calc(8px * var(--fs-scale,1)) 0 calc(2px * var(--fs-scale,1))">${esc(t)}</div>`;
+    const buyin = lines(_wlbBuyinMovements), buyout = lines(_wlbBuyoutMovements);
+    if (buyin) html = label('Buy-in (once)') + buyin + (html || label('Then'));
+    if (_wlbIsEmomStation && _wlbEmomStations.length) {
+      // Only the station being worked and the one after it: that's what you need to see mid-EMOM
+      const n = _wlbEmomStations.length, at = (Math.max(1, _cfSetup.emomCurrentRound||1) - 1) % n;
+      const name = k => _wlbEmomStations[k].label || `Station ${k+1}`;
+      html += label('Now: ' + name(at)) + lines(_wlbEmomStations[at].movements);
+      if (n > 1) html += `<div style="opacity:.5">${label('Next: ' + name((at+1)%n)) + lines(_wlbEmomStations[(at+1)%n].movements)}</div>`;
+    } else if (_wlbIsHeavy) {
+      html += lines([{name:_wlbHeavyMovement}]) + lines(_wlbHeavySets.map((h,k)=>({name:`Set ${k+1}${h.reps?` · ${h.reps} reps`:''}`, weight:h.weight})));
+    } else {
+      html += lines(_wlbMovements);
+    }
+    if (buyout) html += label('Buy-out (once)') + buyout;
   }
 
   fsMovements.innerHTML = html;
@@ -16500,7 +16752,7 @@ function _cfEnsureNoSleepVideo() {
 }
 
 async function cfRequestWakeLock() {
-  if ('wakeLock' in navigator) {
+  if ('wakeLock' in navigator && !_wakeLock) {
     try {
       _wakeLock = await navigator.wakeLock.request('screen');
       _wakeLock.addEventListener('release', () => { _wakeLock = null; });
@@ -18627,7 +18879,10 @@ const _alloyOrigEnterApp = typeof enterApp === 'function' ? enterApp : null;
       <div id="wc-wod-name" style="font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:#fff"></div>
       <div id="wc-format-label" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--cf-green);margin-top:2px"></div>
     </div>
-    <button onclick="wlbExitWODCard()" style="background:none;border:none;color:var(--text-muted);font-size:22px;cursor:pointer;padding:4px">✕</button>
+    <div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+      <button class="btn btn-ghost btn-sm" onclick="openTVSheet('wod')" title="Show on TV">📺 TV</button>
+      <button onclick="wlbExitWODCard()" style="background:none;border:none;color:var(--text-muted);font-size:22px;cursor:pointer;padding:4px">✕</button>
+    </div>
   </div>
 
   <!-- Timer -->
@@ -18713,6 +18968,7 @@ const _alloyOrigEnterApp = typeof enterApp === 'function' ? enterApp : null;
     <div class="fs-progress-bar" id="fs-progress-bar" style="width:0%"></div>
     <div class="fs-controls">
       <button class="fs-btn" onclick="cfFsReset();event.stopPropagation()">Reset</button>
+      <button class="fs-btn" id="fs-step-btn" style="display:none" onclick="cfFsStep();event.stopPropagation()"></button>
       <button class="fs-btn primary" id="fs-start-btn" onclick="cfFsToggle();event.stopPropagation()">Start</button>
       <button class="fs-btn" onclick="cfExitFullscreen();event.stopPropagation()">Exit</button>
     </div>
