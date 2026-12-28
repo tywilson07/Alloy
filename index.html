@@ -4947,9 +4947,52 @@ async function renderPrograms(){
           <button class="btn btn-ghost btn-xs" onclick="event.stopPropagation();openEditProgram('${escJs(p.id)}')">✏ Edit</button>
           <button class="btn btn-danger btn-xs" onclick="event.stopPropagation();deleteProgram('${escJs(p.id)}')">Delete</button>
         </div>`:''}
+        ${(!p.is_preset && !isAdmin && p.created_by!==currentUser.id)?`<div style="margin-top:10px">
+          <button class="btn btn-white btn-xs" onclick="event.stopPropagation();openCopyProgram('${escJs(p.id)}')">Make my own copy</button>
+        </div>`:''}
       </div>`;
     }).join('');
   }catch(e){console.error('Programs error',e);toast('Could not load programs');}
+}
+
+// ── Athlete's own copy of a program the coach assigned ──
+// The coach's original, and its place on the calendar, stay exactly as they are.
+function openCopyProgram(id){
+  const prog = (_calPrograms||[]).find(p=>p.id===id);
+  if(!prog){ toast('Program not found'); return; }
+  document.getElementById('modal-title').textContent = 'Make My Own Copy';
+  document.getElementById('modal-body').innerHTML = `
+    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">You'll get your own version of <strong>${esc(prog.name)}</strong> to change however you like. Your coach's program stays as it is, and stays on your calendar until you remove it.</div>
+    <div class="field"><label>Name</label><input id="copy-prog-name" type="text" maxlength="80" value="${esc('My '+prog.name)}" style="font-size:16px;padding:10px;font-family:var(--font)"></div>
+    <div class="field"><label>Start Date</label><input id="copy-prog-start" type="date" value="${esc(todayStr())}" style="font-size:16px;padding:10px;font-family:var(--font)"></div>`;
+  document.getElementById('modal-footer').innerHTML = `
+    <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-primary" id="copy-prog-btn" onclick="confirmCopyProgram('${escJs(id)}')">Copy &amp; Edit</button>`;
+  showModal();
+}
+
+async function confirmCopyProgram(id){
+  const name = document.getElementById('copy-prog-name').value.trim();
+  const start = document.getElementById('copy-prog-start').value || todayStr();
+  const btn = document.getElementById('copy-prog-btn');
+  if(!name){ toast('Enter a name'); return; }
+  // The Programs page shows one card per name, so a repeat would hide the copy.
+  if((_calPrograms||[]).some(p=>p.name===name)){ toast('You already have a program with that name'); return; }
+  btn.disabled = true; // a double tap would make two
+  let copy;
+  try{
+    const prog = (await db('programs','GET',null,`?id=eq.${id}&select=*`))[0];
+    copy = (await db('programs','POST',{name, schedule:prog.schedule, weeks:prog.weeks, tag:'Custom', description:prog.description, is_preset:false, created_by:currentUser.id}))[0];
+    await db('program_assignments','POST',{user_id:currentUser.id, program_id:copy.id, active:true, start_date:start});
+  }catch(e){
+    console.error(e); btn.disabled = false;
+    if(copy) await db('programs','DELETE',null,`?id=eq.${copy.id}`).catch(()=>{}); // so trying again works
+    toast('Could not copy the program. Try again'); return;
+  }
+  renderPrograms();
+  renderCalendar();
+  toast('Your copy is ready ✓');
+  await openEditProgram(copy.id);
 }
 
 function activateProgram(id){
