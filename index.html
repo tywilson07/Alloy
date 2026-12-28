@@ -364,13 +364,13 @@ button.set-type-btn.active[onclick*="assisted"]{background:var(--purple);border-
 .wm-progress-bar{height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:8px}
 .wm-progress-fill{height:100%;background:var(--orange);border-radius:2px;transition:width .4s ease;box-shadow:0 0 8px var(--orange)}
 .wm-exercise-nav{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
-.wm-ex-pill{flex-shrink:0;padding:5px 12px;border-radius:20px;font-size:11px;font-weight:800;border:1.5px solid var(--border);background:none;color:var(--text-muted);cursor:pointer;white-space:nowrap;transition:all .12s;text-transform:uppercase;letter-spacing:.4px}
+.wm-ex-pill{flex-shrink:0;min-height:38px;padding:5px 14px;border-radius:20px;font-size:11px;font-weight:800;border:1.5px solid var(--border);background:none;color:var(--text-muted);cursor:pointer;white-space:nowrap;transition:all .12s;text-transform:uppercase;letter-spacing:.4px}
 .wm-ex-pill.active{background:var(--orange);color:#fff;border-color:var(--orange);box-shadow:var(--shadow-orange)}
 .wm-ex-pill.done{background:var(--lime-dim);color:var(--lime);border-color:var(--lime)}
 .wm-body{flex:1;overflow-y:auto;padding:16px}
 .wm-ex-name{font-size:24px;font-weight:900;color:var(--text-primary);margin-bottom:4px;letter-spacing:-.5px;text-transform:uppercase}
 .wm-ex-meta{font-size:12.5px;color:var(--text-muted);margin-bottom:16px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
-.wm-set-row{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:8px;transition:all .15s}
+.wm-set-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:8px;transition:all .15s}
 .wm-set-row.active-set{border-color:var(--orange);box-shadow:0 0 0 3px var(--orange-mid)}
 .wm-set-row.done-set{border-color:var(--lime);background:var(--lime-dim)}
 .wm-set-info{flex:1;min-width:0}
@@ -381,7 +381,19 @@ button.set-type-btn.active[onclick*="assisted"]{background:var(--purple);border-
 .wm-input-label{font-size:9.5px;font-weight:800;color:var(--text-muted);text-align:center;margin-top:2px;text-transform:uppercase;letter-spacing:1px}
 .wm-check-btn{width:46px;height:46px;border-radius:50%;border:2px solid var(--border-strong);background:none;display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;flex-shrink:0;transition:all .15s;margin-left:auto;color:var(--text-muted)}
 .wm-check-btn.done{background:var(--lime);border-color:var(--lime);color:#0D0D0F;font-weight:900}
-.wm-footer{background:var(--surface);border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:8px;flex-shrink:0}
+.wm-footer{background:var(--surface);border-top:1px solid var(--border);padding:10px 12px;display:flex;gap:8px;flex-shrink:0}
+.wm-footer .btn{min-height:52px;font-size:14px;padding:6px 10px}
+.wm-footer .wm-tool{flex-direction:column;gap:2px;font-size:11px;min-width:60px;padding:4px 6px;position:relative;color:var(--text-secondary)}
+.wm-tool span{font-size:17px;line-height:1}
+.wm-tool.has-note::after{content:'';position:absolute;top:6px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--orange)}
+.wm-tool.open{border-color:var(--orange);color:var(--orange)}
+.wm-top-btn{min-height:40px;padding:6px 12px}
+.wm-steps{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr 10px 1fr 1fr;gap:6px;margin-top:4px}
+.wm-steps button{min-height:46px;border-radius:var(--radius-sm);border:1.5px solid var(--border-strong);background:var(--surface3);color:var(--text-primary);font-family:var(--font);font-size:14px;font-weight:800;cursor:pointer;padding:0 2px;white-space:nowrap}
+.wm-steps button:active{background:var(--orange-dim);border-color:var(--orange)}
+.wm-footer button,.wm-steps button,.wm-check-btn{touch-action:manipulation}
+.sheet-btn{min-height:50px;font-size:14px;margin-bottom:8px}
+.more-dots{min-width:44px;min-height:40px;font-size:20px;line-height:1;padding:0;color:var(--text-secondary)}
 
 /* ── ATHLETE PROGRESS CHARTS ── */
 .coach-chart-card{background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:10px}
@@ -1877,8 +1889,8 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
         <div class="wm-title" id="wm-title">Workout</div>
         <div style="display:flex;align-items:center;gap:8px">
           <span id="wm-ex-counter" style="font-size:12px;color:var(--text-muted)"></span>
-          <button class="btn btn-ghost btn-sm" onclick="openTVSheet('lift')" title="Show on TV">📺 TV</button>
-          <button class="btn btn-ghost btn-sm" onclick="exitWorkoutMode()">✕ Exit</button>
+          <button class="btn btn-ghost btn-sm wm-top-btn" onclick="openTVSheet('lift')" title="Show on TV">📺 TV</button>
+          <button class="btn btn-ghost btn-sm wm-top-btn" onclick="wmExit()">✕ Exit</button>
         </div>
       </div>
       <div class="wm-progress-bar">
@@ -1891,8 +1903,8 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
   <!-- Timer (hidden when not running) -->
 <!-- Current exercise body -->
   <div class="wm-body" id="wm-body" oninput="saveDraft()"></div>
-  <!-- Notes panel (collapsible) -->
-  <div id="wm-notes-panel" style="display:block;padding:8px 16px;background:var(--surface);border-top:1px solid var(--border)">
+  <!-- Notes panel (opened with the Notes button) -->
+  <div id="wm-notes-panel" style="display:none;padding:8px 16px;background:var(--surface);border-top:1px solid var(--border)">
     <div id="wm-prev-notes-hint"></div>
     <textarea id="wm-notes-input" rows="2" placeholder="Notes for this workout..."
       style="font-size:13px;resize:none;width:100%"
@@ -1901,8 +1913,8 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
   <!-- Footer nav -->
   <div class="wm-footer">
     <button class="btn btn-white" id="wm-prev-btn" onclick="wmNavigate(-1)" style="flex:1">‹ Prev</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleWMNotes()" title="Notes" style="padding:0 10px">📝</button>
-    <button class="btn btn-ghost btn-sm" onclick="openPlateCalc()" title="Plate calculator" style="padding:0 10px">🔢</button>
+    <button class="btn btn-ghost btn-sm wm-tool" id="wm-notes-btn" onclick="toggleWMNotes()"><span>📝</span>Notes</button>
+    <button class="btn btn-ghost btn-sm wm-tool" id="wm-plates-btn" onclick="openPlateCalc(wmCurrentWeight())"><span>🔢</span>Plates</button>
     <button class="btn btn-primary" id="wm-next-btn" onclick="wmNextAction()" style="flex:2">Next ›</button>
   </div>
 </div>
@@ -3151,6 +3163,54 @@ function selectDay(ds) {
   }
 }
 
+// Rest day: the next thing on the calendar, up to two weeks out
+function nextWorkout() {
+  for (let i=1; i<=14; i++) {
+    const d = new Date(); d.setDate(d.getDate()+i);
+    const ds = dateStr(d.getFullYear(), d.getMonth(), d.getDate());
+    const name = _calAssigned[ds]?.[0]?.workout_name || getPlannedWorkouts(ds)[0]?.name || getPlannedWODs(ds)[0]?.wod_name;
+    if (name) return {ds, name, when: i===1 ? 'Tomorrow' : d.toLocaleDateString('en-US', i<7 ? {weekday:'long'} : {weekday:'long',month:'short',day:'numeric'})};
+  }
+  return null;
+}
+function nextWorkoutHtml(n) {
+  return `<div style="padding:12px 0 14px">
+    <div style="font-size:16px;font-weight:800;color:var(--text-primary);margin-bottom:10px">Rest day</div>
+    <button class="btn btn-white btn-full" style="justify-content:space-between;min-height:56px;text-align:left;white-space:normal" onclick="goToDay('${escJs(n.ds)}')">
+      <span><span style="display:block;font-size:11.5px;font-weight:600;color:var(--text-muted);margin-bottom:2px">Next: ${esc(n.when)}</span>${esc(n.name)}</span><span>›</span>
+    </button>
+  </div>`;
+}
+function goToDay(ds) {
+  const d = new Date(ds+'T12:00:00');
+  selectedDate = ds; currentYear = d.getFullYear(); currentMonth = d.getMonth();
+  d.setDate(d.getDate()-d.getDay());
+  _weekStart = d.toISOString().slice(0,10);
+  renderCalendar();
+}
+
+// The ⋯ menu on a workout card
+function openCardMenu(title, items) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = items.map(([label, , cls], i) =>
+    `<button class="btn ${cls||'btn-white'} btn-full sheet-btn" data-item="${i}">${esc(label)}</button>`).join('');
+  document.getElementById('modal-footer').innerHTML = '<button class="btn btn-ghost btn-full" onclick="closeModal()">Cancel</button>';
+  document.querySelectorAll('#modal-body [data-item]').forEach(b => { b.onclick = () => { closeModal(); items[b.dataset.item][1](); }; });
+  showModal();
+}
+function openPlannedMenu(ds, name, overrideId) {
+  openCardMenu(name, [
+    ['↕ Move to another day', () => openMovePlannedWorkout(ds, name, overrideId)],
+    ['📋 Copy to another day', () => openCopyPlannedWorkout(ds, name)]]);
+}
+function openLoggedMenu(ds, id) {
+  const w = (_calWorkouts[ds]||[]).find(x => String(x.id) === id);
+  openCardMenu(w?.day_name || 'Workout', [
+    ['↕ Move to another day', () => openMoveWorkout(id, ds)],
+    ['📋 Copy to another day', () => openCopyWorkout(id, ds)],
+    ['Delete', () => deleteLog(ds, id), 'btn-danger']]);
+}
+
 async function renderDayPanel(ds) {
   // If admin is in athlete calendar mode, delegate to athlete panel
   if (typeof _calMode !== 'undefined' && _calMode === 'athletes' && currentUser?.role === 'admin') {
@@ -3164,6 +3224,17 @@ async function renderDayPanel(ds) {
   const assigned = _calAssigned[ds] || [];
   const plannedList = getPlannedWorkouts(ds);
   let bodyHtml = '';
+
+  // Workouts started but not saved. Ones with no card of their own that day get one.
+  const drafts = draftsFor(ds);
+  const shownDraft = name => drafts.find(d => d.dayName === name);
+  const cardNames = [...assigned.map(a=>a.workout_name), ...(logs.length ? [] : plannedList.map(p=>p.name))];
+  drafts.filter(d => !cardNames.includes(d.dayName)).forEach(d => {
+    bodyHtml += `<div class="workout-entry" style="border-color:var(--orange)">
+      <div class="workout-entry-name" style="color:var(--orange);margin-bottom:10px">${esc(d.dayName || 'Unfinished workout')}</div>
+      ${resumeButtons(d)}
+    </div>`;
+  });
 
   // Show coach-assigned workouts first (in purple)
   assigned.forEach(a => {
@@ -3181,8 +3252,8 @@ async function renderDayPanel(ds) {
       ${sectionHtml('Cool Down','🧘','#16A34A','#F0FDF4','#BBF7D0',a.cooldown)}
       ${a.notes?`<div style="font-size:12px;color:var(--gray-500);margin-top:6px;font-style:italic">Coach note: ${esc(a.notes)}</div>`:''}
       <div style="margin-top:8px">
-        <button class="btn btn-sm" style="background:var(--purple);color:#fff" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}').then(startIfLoaded)">▶ Start Workout</button>
-        <button class="btn btn-white btn-sm" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}')">Enter results</button>
+        ${shownDraft(a.workout_name) ? resumeButtons(shownDraft(a.workout_name)) : `<button class="btn btn-sm" style="background:var(--purple);color:#fff;min-height:44px" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}').then(()=>startIfLoaded())">▶ Start Workout</button>
+        <button class="btn btn-white btn-sm" style="min-height:44px" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}')">Enter results</button>`}
         ${currentUser.role==='admin'?`<button class="btn btn-ghost btn-sm" onclick="deleteAssignment('${escJs(a.id)}')" style="margin-left:6px">Delete</button>`:''}
       </div>
     </div>`;
@@ -3245,10 +3316,8 @@ async function renderDayPanel(ds) {
         </div>
         <div style="display:flex;gap:4px;flex-shrink:0;align-items:center">
           ${w.duration_mins?`<span style="font-size:10px;color:var(--text-muted);font-family:var(--mono);font-weight:700">⏱ ${esc(w.duration_mins)}min</span>`:''}
-          <button class="btn btn-xs btn-ghost" onclick="openMoveWorkout('${escJs(w.id)}','${escJs(ds)}')">↕ Move</button>
-          <button class="btn btn-xs btn-ghost" onclick="openCopyWorkout('${escJs(w.id)}','${escJs(ds)}')">📋 Copy</button>
-          <button class="btn btn-xs btn-ghost" onclick="editLog('${escJs(ds)}','${escJs(w.id)}')">Edit</button>
-          <button class="btn btn-xs btn-danger" onclick="deleteLog('${escJs(ds)}','${escJs(w.id)}')">✕</button>
+          <button class="btn btn-ghost btn-sm" style="min-height:40px" onclick="editLog('${escJs(ds)}','${escJs(w.id)}')">Edit</button>
+          <button class="btn btn-ghost more-dots" aria-label="More options" onclick="openLoggedMenu('${escJs(ds)}','${escJs(w.id)}')">⋯</button>
         </div>
       </div>
       <div style="padding:10px 12px">
@@ -3313,13 +3382,10 @@ async function renderDayPanel(ds) {
     bodyHtml+=`<div class="workout-entry" style="border-color:var(--orange);background:var(--orange-dim);padding:0;overflow:hidden">
       <div style="padding:10px 12px 8px;border-bottom:1px solid var(--orange-mid);display:flex;align-items:center;justify-content:space-between">
         <div class="workout-entry-name" style="color:var(--orange)">${esc(planned.name)}${planned.movedFrom?` <span style="font-size:10px;font-weight:600;color:var(--text-muted)">(moved)</span>`:''}</div>
-        <div style="display:flex;gap:4px">
-          <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation();openMovePlannedWorkout('${escJs(ds)}','${escJs(planned.name)}','${escJs(planned.overrideId||'')}')">↕ Move</button>
-          <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation();openCopyPlannedWorkout('${escJs(ds)}','${escJs(planned.name)}')">📋 Copy</button>
-        </div>
+        <button class="btn btn-ghost more-dots" aria-label="More options" onclick="event.stopPropagation();openPlannedMenu('${escJs(ds)}','${escJs(planned.name)}','${escJs(planned.overrideId||'')}')">⋯</button>
       </div>
       <div style="padding:12px 12px 2px">
-        ${ds===todayStr()
+        ${shownDraft(planned.name) ? resumeButtons(shownDraft(planned.name)) : ds===todayStr()
           ? `<button class="btn btn-primary btn-full" style="font-size:15px;padding:13px" onclick="startPlanned('${escJs(ds)}','${escJs(planned.name)}')">▶ Start Workout</button>`
           : `<button class="btn btn-primary btn-full" style="font-size:15px;padding:13px" onclick="doPlannedToday('${escJs(ds)}','${escJs(planned.name)}','${escJs(planned.overrideId||'')}')">▶ Do This Today</button>`}
       </div>
@@ -3333,7 +3399,7 @@ async function renderDayPanel(ds) {
           <div style="font-size:12.5px;color:var(--text-secondary)">${esc(coachNotes)}</div>
         </div>`:''}
       </div>
-      ${ds<=todayStr()?`<div style="padding:0 12px 12px">
+      ${ds<=todayStr()&&!shownDraft(planned.name)?`<div style="padding:0 12px 12px">
         <button class="btn btn-white btn-sm" onclick="openLogModal('${escJs(ds)}','${escJs(planned.name)}')">${ds===todayStr()?'Already did it? Enter results':'Enter results for this day'}</button>
       </div>`:''}
     </div>`;
@@ -3404,7 +3470,7 @@ async function renderDayPanel(ds) {
     </div>`;
   });
 
-  if (!bodyHtml && !wodHtml && !plannedWodHtml && !activityHtml) bodyHtml=`<div style="padding:16px 0;text-align:center;color:var(--gray-400);font-size:12.5px">Nothing here yet. Tap <strong>+ Add</strong> to log something.</div>`;
+  if (!bodyHtml && !wodHtml && !plannedWodHtml && !activityHtml) bodyHtml=ds===todayStr()&&nextWorkout() ? nextWorkoutHtml(nextWorkout()) : `<div style="padding:16px 0;text-align:center;color:var(--gray-400);font-size:12.5px">Nothing here yet. Tap <strong>+ Add</strong> to log something.</div>`;
 
   // Body weight — shared across Lift/WOD mode, same as the rest of this unified day panel
   const bwEntry = _calBodyWeight[ds];
@@ -3598,39 +3664,98 @@ let _logDate=null, _logId=null, _logExercises=[], _logDayName=null, _workoutStar
 // ── AUTO-SAVE: persist in-progress workout to localStorage ──
 const DRAFT_KEY = 'notch_draft_workout';
 
+const DRAFTS_KEY = 'alloy_drafts';
+const DRAFT_DAYS = 7;
+
+function readDrafts() {
+  let all = [];
+  try { all = JSON.parse(localStorage.getItem(DRAFTS_KEY)) || []; } catch(e) {}
+  // Pick up one left by the older single-draft version
+  try {
+    const old = JSON.parse(localStorage.getItem(DRAFT_KEY));
+    if (old) { all.push(old); localStorage.setItem(DRAFTS_KEY, JSON.stringify(all)); }
+    localStorage.removeItem(DRAFT_KEY);
+  } catch(e) {}
+  return all.filter(d => d?.exercises?.length && Date.now() - d.savedAt < DRAFT_DAYS*24*60*60*1000);
+}
+const sameDraft = (d, date, name) => d.userId === currentUser?.id && d.date === date && (d.dayName||'') === (name||'');
+
 function saveDraft() {
   if (!_logDate || _logId) return; // only save new logs, not edits
   const ln = document.getElementById('log-notes'); if (ln) _savedNote = ln.value;
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+    const rest = readDrafts().filter(d => !sameDraft(d, _logDate, _logDayName));
+    rest.push({
       date: _logDate,
       dayName: _logDayName,
       exercises: _logExercises,
       note: _savedNote,
+      prevNotes: _prevNotes,
+      screen: _wmCurrentIdx,
       startTime: _workoutStartTime,
       savedAt: Date.now(),
       userId: currentUser?.id
-    }));
+    });
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(rest));
   } catch(e) { /* storage full or unavailable */ }
 }
 
+function draftsFor(date) {
+  return readDrafts().filter(d => d.userId === currentUser?.id && d.date === date);
+}
+// With no name, the latest unfinished workout that day
 function loadDraft(date, dayName) {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (!raw) return null;
-    const draft = JSON.parse(raw);
-    // Only restore if same user, same date, same workout name, and saved within 24hrs
-    if (draft.userId !== currentUser?.id) return null;
-    if (draft.date !== date) return null;
-    if (dayName && draft.dayName && draft.dayName !== dayName) return null;
-    if (Date.now() - draft.savedAt > 24 * 60 * 60 * 1000) return null;
-    return draft;
-  } catch(e) { return null; }
+  return draftsFor(date).filter(d => !dayName || d.dayName === dayName).sort((a,b)=>b.savedAt-a.savedAt)[0] || null;
 }
 
-function clearDraft() {
-  try { localStorage.removeItem(DRAFT_KEY); } catch(e) {}
+function clearDraft(date = _logDate, dayName = _logDayName) {
+  try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(readDrafts().filter(d => !sameDraft(d, date, dayName)))); } catch(e) {}
 }
+
+// "5 of 21 sets done"
+function setsDoneText(exs) {
+  const sets = (exs||[]).filter(e=>e.type==='strength').flatMap(e=>e.sets||[]);
+  return sets.length ? `${sets.filter(s=>s.done).length} of ${sets.length} sets done` : '';
+}
+
+async function openDraft(draft) {
+  _logDate = draft.date;
+  _logId = null;
+  _logDayName = draft.dayName || null;
+  _logExercises = draft.exercises;
+  _savedNote = draft.note || '';
+  _workoutStartTime = draft.startTime || Date.now();
+  document.getElementById('modal-title').textContent = logTitle() || 'Log Workout';
+  showModal();
+  document.getElementById('modal-body').innerHTML = '<div class="loading">Loading previous results...</div>';
+  document.getElementById('modal-footer').innerHTML = '';
+  await loadPrevCache();
+  await loadPctMaxes();
+  _prevNotes = draft.prevNotes ?? await loadPrevNotes(logTitle());
+  renderLogModal();
+}
+async function resumeWorkout(ds, name) {
+  const draft = draftsFor(ds).find(d => sameDraft(d, ds, name));
+  if (!draft) { toast('That unfinished workout is gone'); renderDayPanel(ds); return; }
+  await openDraft(draft);
+  startIfLoaded(draft.screen || 0);
+}
+async function startOverWorkout(ds, name) {
+  if (!await confirmModal('Start over? The sets you checked off so far will be cleared.', {okText:'Start Over'})) return;
+  clearDraft(ds, name);
+  renderDayPanel(ds);
+}
+function resumeButtons(draft) {
+  const args = `'${escJs(draft.date)}','${escJs(draft.dayName||'')}'`, done = setsDoneText(draft.exercises);
+  return `<button class="btn btn-primary btn-full" style="font-size:15px;padding:13px" onclick="resumeWorkout(${args})">▶ Resume Workout</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px">
+      <span style="font-size:12.5px;font-weight:700;color:var(--text-secondary)">${esc(done)}</span>
+      <button class="btn btn-ghost btn-sm" style="min-height:36px" onclick="startOverWorkout(${args})">Start over</button>
+    </div>`;
+}
+
+// The name the open workout is logged under
+function logTitle() { return _logDayName || getPlannedWorkout(_logDate)?.name || ''; }
 
 // ── Previous workout cache ──
 let _prevCache = {};
@@ -3818,8 +3943,15 @@ function checkOffSet(ex, si) {
   }
   if (!r) { toast('Add your reps first'); return 'r'; }
   Object.assign(s, {w, r, done:true});
-  // Carry this set's numbers into the empty sets after it
-  ex.sets.slice(si+1).forEach(n => { if (!n.done && !n.w && !n.r) { n.w = w; n.r = r; } });
+  // Carry this set's numbers into the empty sets after it. `auto` remembers what was filled in, so a
+  // weight changed partway reaches the sets still waiting, but never one they typed themselves.
+  ex.sets.slice(si+1).forEach(n => {
+    if (n.done) return;
+    if (!n.w && !n.r) n.r = r;
+    else if (!n.auto || n.auto !== `${n.w}x${n.r}`) return;
+    n.w = w;
+    n.auto = `${n.w}x${n.r}`;
+  });
   saveDraft();
   return '';
 }
@@ -3892,20 +4024,10 @@ async function openLogModal(ds, suggestedName) {
       // Patch resolve into scope
       window._draftResolve = resolve;
       document.querySelector('#modal-footer .btn-primary').onclick = () => { closeModal(); window._draftResolve(true); };
-      document.querySelector('#modal-footer .btn-ghost').onclick = () => { closeModal(); clearDraft(); window._draftResolve(false); };
+      document.querySelector('#modal-footer .btn-ghost').onclick = () => { closeModal(); clearDraft(draft.date, draft.dayName); window._draftResolve(false); };
       showModal();
     });
-    if (resumed) {
-      _logExercises = draft.exercises;
-      _savedNote = draft.note || '';
-      _workoutStartTime = draft.startTime || Date.now();
-      await loadPrevCache();
-      await loadPctMaxes();
-      _prevNotes = await loadPrevNotes(_logDayName || draft.dayName || '');
-      renderLogModal();
-      showModal();
-      return;
-    }
+    if (resumed) { await openDraft(draft); return; }
   }
   const planned = suggestedName
     ? getPlannedWorkouts(_logDate).find(p=>p.name===suggestedName) || getPlannedWorkout(_logDate)
@@ -3933,7 +4055,7 @@ async function editLog(ds, id) {
   try {
     const rows = await db('workouts','GET',null,`?id=eq.${id}&user_id=eq.${currentUser.id}&select=*`);
     const w = rows?.[0]; if(!w) return;
-    _logDate=ds; _logId=id;
+    _logDate=ds; _logId=id; _logDayName=w.day_name||null;
     if(w.exercises&&w.exercises.length){
       _logExercises=w.exercises.map(e=>({...e,sets:(e.sets||[]).map(s=>({...s})),cardio:e.cardio?{...e.cardio}:null,expanded:false}));
     } else { _logExercises=[]; }
@@ -4448,10 +4570,7 @@ async function saveLog(){
     }
   });
   const notes=(document.getElementById('log-notes')?.value ?? _savedNote).trim();
-  const planned = _logDayName
-    ? getPlannedWorkouts(_logDate).find(p=>p.name===_logDayName) || getPlannedWorkout(_logDate)
-    : getPlannedWorkout(_logDate);
-  const dayName=planned?planned.name:(_logDayName||_logExercises.map(e=>e.name).join(', ').slice(0,40));
+  const dayName=logTitle()||_logExercises.map(e=>e.name).join(', ').slice(0,40);
 
   // Gather stats for completion screen
   const newPRs = [];
@@ -4490,7 +4609,7 @@ async function saveLog(){
     exercises:_logExercises.map(ex=>({
       name:ex.name, type:ex.type, section:ex.section||'main',
       setType:ex.type==='strength'?(ex.setType||undefined):undefined,
-      sets:ex.type==='strength'?(ex.sets||[]).filter(s=>s.w||s.r).map(s=>({...s})):null,
+      sets:ex.type==='strength'?(ex.sets||[]).filter(s=>s.w||s.r).map(({auto,...s})=>s):null,
       cardio:ex.type==='cardio'?{...ex.cardio}:null,
       carry:ex.type==='carry'?{...ex.carry, unit:_carryUnit||'ft'}:null,
       pct:ex.pct||undefined, pctRef:ex.pctRef||undefined,
@@ -4521,9 +4640,9 @@ async function startPlanned(ds, name) {
   await openLogModal(ds, name);
   startIfLoaded();
 }
-function startIfLoaded() {
+function startIfLoaded(screen) {
   // Not if they closed the window while it was loading
-  if (_logExercises.length && document.getElementById('modal').style.display==='flex') startWorkoutMode();
+  if (_logExercises.length && document.getElementById('modal').style.display==='flex') startWorkoutMode(screen);
 }
 async function doPlannedToday(fromDate, name, overrideId) {
   const today = todayStr();
@@ -4928,6 +5047,8 @@ async function openLogFromAssigned(assignmentId, ds, workoutName) {
     const a = rows?.[0]; if (!a) return;
     _logDate = ds;
     _logId   = null;
+    _logDayName = workoutName;
+    _workoutStartTime = Date.now();
     _logExercises = [
       ...(a.warmup   ||[]).map(n=>plannedExToLogEx(n,'warmup')),
       ...(a.exercises||[]).map(n=>plannedExToLogEx(n,'main')),
@@ -6769,7 +6890,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function startWorkoutMode() {
+function startWorkoutMode(screen = 0) {
   if (_logExercises.length === 0) { toast('Add exercises first'); return; }
   _logExercises.forEach((ex,ei)=>{
     if(ex.type==='strength'){
@@ -6779,7 +6900,8 @@ function startWorkoutMode() {
     }
   });
   closeModal();
-  _wmCurrentIdx=0;
+  _wmCurrentIdx=screen;
+  _wmNotesOpen=false;
   document.getElementById('workout-mode').classList.add('show');
   if (!_workoutStartTime) _workoutStartTime = Date.now(); // track workout start
   acquireWakeLock();
@@ -6798,16 +6920,73 @@ function startWorkoutMode() {
   renderWorkoutMode();
 }
 
+// Close the full-screen view and show the workout as a list
 function exitWorkoutMode() {
-  tvLiftOff();
-  document.getElementById('workout-mode').classList.remove('show');
-  releaseWakeLock();
-  const planned = _logDayName
-    ? getPlannedWorkouts(_logDate).find(p=>p.name===_logDayName) || getPlannedWorkout(_logDate)
-    : getPlannedWorkout(_logDate);
-  document.getElementById('modal-title').textContent=planned?planned.name:(_logDayName||'Log Workout');
+  wmHide();
+  document.getElementById('modal-title').textContent=logTitle()||'Log Workout';
   renderLogModal();
   showModal();
+  renderDayPanel(selectedDate); // so the card behind already offers Resume
+}
+function wmHide() {
+  tvLiftOff();
+  wmCloseExitSheet();
+  document.getElementById('workout-mode').classList.remove('show');
+  releaseWakeLock();
+}
+
+let _wmNotesOpen = false;
+
+// ✕ Exit: say what happens to the workout instead of dropping them into another version of it
+function wmExit() {
+  const editing = !!_logId;
+  // Nothing entered yet, so there's nothing to decide
+  if (!editing && !draftsFor(_logDate).some(d=>sameDraft(d, _logDate, _logDayName))) { wmHide(); return; }
+  const anyDone = _logExercises.some(e => e.done || e.cardio?.done || e.carry?.done || (e.sets||[]).some(s=>s.done));
+  let host = document.getElementById('wm-exit-sheet');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'wm-exit-sheet';
+    host.className = 'modal-overlay';
+    host.onclick = e => { if (e.target === host) wmCloseExitSheet(); };
+    document.body.appendChild(host);
+  }
+  host.innerHTML = `
+    <div class="modal" style="max-width:420px">
+      <div class="modal-header"><div class="modal-title">${editing ? 'Done editing?' : 'Leaving your workout?'}</div><button class="close-btn" aria-label="Close" onclick="wmCloseExitSheet()">✕</button></div>
+      <div class="modal-body">
+        ${setsDoneText(_logExercises) ? `<div style="font-size:14px;color:var(--text-secondary);margin-bottom:14px">${esc(setsDoneText(_logExercises))}</div>` : ''}
+        <button class="btn btn-primary btn-full sheet-btn" onclick="wmCloseExitSheet()">Keep Going</button>
+        ${editing ? `<button class="btn btn-white btn-full sheet-btn" onclick="wmFinish()">Save Changes</button>
+          <button class="btn btn-white btn-full sheet-btn" onclick="wmHide()">Leave Without Saving</button>`
+        : `${anyDone ? `<button class="btn btn-white btn-full sheet-btn" onclick="wmFinish()">Finish &amp; Save</button>` : ''}
+          <button class="btn btn-white btn-full sheet-btn" onclick="wmSaveForLater()">Save for Later</button>`}
+        <button class="btn btn-ghost btn-full sheet-btn" style="margin-bottom:0" onclick="exitWorkoutMode()">Add or Remove Exercises</button>
+      </div>
+    </div>`;
+  host.style.display = 'flex';
+}
+function wmCloseExitSheet() { const h = document.getElementById('wm-exit-sheet'); if (h) h.style.display = 'none'; }
+function wmSaveForLater() {
+  saveDraft();
+  wmHide();
+  renderDayPanel(selectedDate);
+  toast('Saved for later on this phone');
+}
+function wmFinish() {
+  exitWorkoutMode();
+  setTimeout(saveLog, 300);
+}
+function wmCurrentExercise() {
+  const exs = _logExercises, i = _wmCurrentIdx - (exs.some(e=>e.section==='warmup') ? 1 : 0);
+  return exs.filter(e=>e.section==='main'||!e.section)[i] || null;
+}
+// What's on the bar right now, for the plate calculator
+function wmCurrentWeight() {
+  const ex = wmCurrentExercise();
+  if (ex?.type !== 'strength' || setKind(ex) !== 'weight') return '';
+  const si = tvCurrentSet(ex) < 0 ? ex.sets.length-1 : tvCurrentSet(ex);
+  return si < 0 ? '' : ex.sets[si].w || setHints(ex, si).w;
 }
 
 let _wmIsLastScreen = false;
@@ -6980,8 +7159,7 @@ function wmNextAction() {
     // Sync overall notes before saving
     const on = document.getElementById('wm-overall-notes');
     if (on) { const logN = document.getElementById('log-notes'); if (logN) logN.value = on.value; }
-    exitWorkoutMode();
-    setTimeout(saveLog, 300);
+    wmFinish();
   } else {
     wmNavigate(1);
   }
@@ -7001,8 +7179,7 @@ function renderWorkoutMode() {
   const doneItems=(warmupExs.length&&warmupDone?1:0)+mainDone+(cooldownExs.length&&cooldownDone?1:0);
   const pct=totalItems>0?Math.round((doneItems/totalItems)*100):0;
 
-  const planned=getPlannedWorkout(_logDate);
-  document.getElementById('wm-title').textContent=planned?.name||'Workout';
+  document.getElementById('wm-title').textContent=logTitle()||'Workout';
   document.getElementById('wm-ex-counter').textContent=`${doneItems}/${totalItems} done`;
   document.getElementById('wm-progress-fill').style.width=pct+'%';
 
@@ -7037,13 +7214,20 @@ function renderWorkoutMode() {
   const notesPanel = document.getElementById('wm-notes-panel');
   const hintEl = document.getElementById('wm-prev-notes-hint');
   const notesInput = document.getElementById('wm-notes-input');
-  if (notesPanel) notesPanel.style.display = cur.isWrapUp ? 'none' : 'block';
+  // Last time's note shows on the first screen; after that it's behind the Notes button
+  if (notesPanel) notesPanel.style.display = !cur.isWrapUp && (_wmNotesOpen || (_prevNotes && _wmCurrentIdx===0)) ? 'block' : 'none';
+  if (notesInput) notesInput.style.display = _wmNotesOpen ? 'block' : 'none';
   if (hintEl) hintEl.innerHTML = _prevNotes
     ? `<div class="notes-hint" style="margin-bottom:6px;font-size:12px"><span class="notes-hint-icon">📝</span><div><strong>Last time:</strong> ${esc(_prevNotes)}</div></div>` : '';
   if (notesInput) {
     notesInput.value = document.getElementById('log-notes')?.value || _savedNote || '';
     notesInput.placeholder = 'Notes for this workout...';
   }
+  const notesBtn = document.getElementById('wm-notes-btn');
+  notesBtn.style.display = cur.isWrapUp ? 'none' : '';
+  notesBtn.classList.toggle('open', _wmNotesOpen);
+  notesBtn.classList.toggle('has-note', !!(_prevNotes || notesInput?.value));
+  document.getElementById('wm-plates-btn').style.display = cur.isWrapUp ? 'none' : '';
 
   // ── Render main body ──
   if(cur.isWrapUp){
@@ -7255,6 +7439,12 @@ function getFormCues(exerciseName) {
   return null;
 }
 
+function wmNameRow(ex,ei,after='') {
+  return `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+    <div class="wm-ex-name" style="min-width:0;overflow-wrap:anywhere">${esc(ex.name)}${after}</div>
+    <button class="btn btn-white btn-sm" style="flex-shrink:0;min-height:40px" onclick="openSwapExercise(${esc(ei)})">⇄ Swap</button>
+  </div>`;
+}
 function buildWMStrength(ex,ei){
   const sm={warmup:{label:'Warm-Up',color:'#D97706'},main:{label:'Main Workout',color:'#FF5C00'},cooldown:{label:'Cool Down',color:'#AAFF00'}}[ex.section||'main']||{label:'Main Workout',color:'#FF5C00'};
   const prevBest=prevBestLabel(ex);
@@ -7279,6 +7469,7 @@ function buildWMStrength(ex,ei){
       </summary>
       <div id="${esc(cueElId)}" style="margin-top:8px;font-size:12px;color:var(--text-muted);padding:6px">Loading...</div>
     </details>`;
+  const current=tvCurrentSet(ex), step=isHeight?1:5, unit=isHeight?'in':'lb';
   const rows=(ex.sets||[]).map((s,si)=>{
     const prev=getPrevSetResult(ex.name,si);
     const hint = setHints(ex, si);
@@ -7308,14 +7499,20 @@ function buildWMStrength(ex,ei){
         <div class="wm-input-label">Reps</div>
       </div>
       <button class="wm-check-btn ${s.done?'done':''}" onclick="wmToggleSet(${esc(ei)},${esc(si)})">${s.done?'✓':''}</button>
+      ${si===current?`<div class="wm-steps">
+        <button onclick="tvStep(${esc(ei)},${esc(si)},'w',-${step})">−${step} ${unit}</button>
+        <button onclick="tvStep(${esc(ei)},${esc(si)},'w',${step})">+${step} ${unit}</button><i></i>
+        <button onclick="tvStep(${esc(ei)},${esc(si)},'r',-1)">−1 rep</button>
+        <button onclick="tvStep(${esc(ei)},${esc(si)},'r',1)">+1 rep</button>
+      </div>`:''}
     </div>`;
   }).join('');
   return `<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:${esc(sm.color)};margin-bottom:8px">${esc(sm.label)}</div>
-    <div class="wm-ex-name">${esc(ex.name)}${targetHint}</div>
+    ${wmNameRow(ex,ei,targetHint)}
     <div class="wm-ex-meta">${esc(ex.sets?.length||0)} sets${esc(prevBest?` · Best: ${prevBest}`:'')}</div>
     ${cuesHtml}
     ${rows}
-    <button class="btn btn-ghost btn-sm" onclick="wmAddSet(${esc(ei)})" style="margin-top:8px">+ Add Set</button>`;
+    <button class="btn btn-ghost btn-sm" onclick="wmAddSet(${esc(ei)})" style="margin-top:4px;min-height:46px;width:100%;font-size:13px">+ Add Set</button>`;
 }
 
 function buildWMCarry(ex,ei){
@@ -7363,12 +7560,12 @@ function wmToggleCarry(ei){
   if(inps[1])ex.carry.dist=inps[1].value;
   if(inps[2])ex.carry.sets=inps[2].value;
   ex.carry.done=!ex.carry.done;
-  renderWorkoutMode();
+  saveDraft(); renderWorkoutMode();
 }
 
 function buildWMCardio(ex,ei){
   const c=ex.cardio||{};
-  return `<div class="wm-ex-name" style="margin-bottom:4px">${esc(ex.name)}</div>
+  return `${wmNameRow(ex,ei)}
     <div class="wm-ex-meta" style="margin-bottom:20px">Cardio session</div>
     <div class="row" style="margin-bottom:14px">
       <div class="field"><label>Distance (mi)</label><input type="number" step="0.01" value="${esc(c.dist||'')}" placeholder="5.0" oninput="wmSyncCardio(${esc(ei)},'dist',this.value)" style="font-size:20px;font-family:var(--mono);text-align:center"></div>
@@ -7391,6 +7588,7 @@ function syncWMNotes(val) {
   _savedNote = val;
   const logNotes = document.getElementById('log-notes');
   if (logNotes) logNotes.value = val;
+  saveDraft();
 }
 function wmSyncSet(ei,si,field,val){if(_logExercises[ei]?.sets?.[si])_logExercises[ei].sets[si][field]=val;}
 function wmToggleSet(ei,si){
@@ -7478,14 +7676,14 @@ function initSetSwipe() {
 function wmAddSet(ei){
   const last=_logExercises[ei].sets.slice(-1)[0];
   _logExercises[ei].sets.push({w:last?.w||'',r:'',bw:last?.bw||false,assisted:last?.assisted||false,height:last?.height||false,done:false});
-  renderWorkoutMode();
+  saveDraft(); renderWorkoutMode();
 }
 function wmSyncCardio(ei,field,val){if(_logExercises[ei]?.cardio)_logExercises[ei].cardio[field]=val;}
 function wmToggleCardio(ei){
   const c=_logExercises[ei]?.cardio; if(!c) return;
   const inps=document.querySelectorAll('.wm-body input');
   if(inps[0])c.dist=inps[0].value; if(inps[1])c.pace=inps[1].value; if(inps[2])c.dur=inps[2].value;
-  c.done=!c.done; renderWorkoutMode();
+  c.done=!c.done; saveDraft(); renderWorkoutMode();
 }
 
 // ── Swipe gestures for workout mode ──
@@ -7515,15 +7713,14 @@ function wmToggleCardio(ei){
 })();
 
 function toggleWMNotes() {
-  const panel = document.getElementById('wm-notes-panel');
-  const isOpen = panel.style.display !== 'none';
-  panel.style.display = isOpen ? 'none' : 'block';
-  if (!isOpen) document.getElementById('wm-notes-input')?.focus();
+  _wmNotesOpen = !_wmNotesOpen;
+  renderWorkoutMode();
+  if (_wmNotesOpen) document.getElementById('wm-notes-input')?.focus();
 }
 
 
 // ── PLATE CALCULATOR ──
-function openPlateCalc() {
+function openPlateCalc(weight = '') {
   document.getElementById('modal-title').textContent = '🔢 Plate Calculator';
   document.getElementById('modal-body').innerHTML = `
     <div style="margin-bottom:14px">
@@ -7536,7 +7733,7 @@ function openPlateCalc() {
     </div>
     <div class="field">
       <label>Target Weight (lb)</label>
-      <input id="plate-target" type="number" placeholder="225" inputmode="decimal"
+      <input id="plate-target" type="number" placeholder="225" inputmode="decimal" value="${esc(weight||'')}"
         style="font-size:24px;font-family:var(--mono);text-align:center;font-weight:700"
         oninput="calcPlates()">
     </div>
@@ -7544,6 +7741,7 @@ function openPlateCalc() {
   document.getElementById('modal-footer').innerHTML = `
     <button class="btn btn-primary btn-full" onclick="closeModal()">Done</button>`;
   window._barWeight = 45;
+  calcPlates();
   showModal();
 }
 
@@ -8674,11 +8872,11 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">↕ Moving &amp; 📋 Copying workouts</div>
         <div class="help-card-body">
-          Both planned (orange) and logged (green) workouts have <strong>↕ Move</strong> and <strong>📋 Copy</strong> buttons in the day panel.
+          Both planned (orange) and logged (green) workouts have a <strong>⋯</strong> button in the corner. Tap it to move or copy the workout.
           <br><br>
-          <strong>Moving:</strong> Tap ↕ Move, pick a new date. The workout moves to that day. For planned workouts you can also drag the orange dot on desktop. Tap Move again and hit Undo Move to reverse it.
+          <strong>Moving:</strong> Tap ⋯, then Move, and pick a new date. The workout moves to that day. For planned workouts you can also drag the orange dot on desktop. Tap Move again and hit Undo Move to reverse it.
           <br><br>
-          <strong>Copying:</strong> Tap 📋 Copy, pick a future date. A blank copy of the workout appears on that date with the same exercises and structure — but weights and reps start empty so you fill in your new numbers. Great for repeating workouts between programs or building your own week.
+          <strong>Copying:</strong> Tap ⋯, then Copy, and pick a future date. A blank copy of the workout appears on that date with the same exercises and structure — but weights and reps start empty so you fill in your new numbers. Great for repeating workouts between programs or building your own week.
           <div class="help-tip"><span>💡</span><div>Copy is especially useful when a program ends and you want to keep training the same workouts on your own for a few weeks before the next program.</div></div>
         </div>
       </div>
@@ -8760,7 +8958,7 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">⇄ Swapping exercises</div>
         <div class="help-card-body">
-          Every Main Workout exercise has a small <strong>⇄</strong> button in the top-right corner of its block. Tap it to see alternatives — exercises that work the same muscle group and fit your situation.
+          During a workout, tap <strong>⇄ Swap</strong> next to the exercise name. In the list view it's the small <strong>⇄</strong> button. Tap it to see alternatives — exercises that work the same muscle group and fit your situation.
           <ul>
             <li>If you're in a garage gym with only dumbbells, swap Barbell Bench Press → Dumbbell Bench Press</li>
             <li>If you have an injury, swap to a movement that avoids the affected area</li>
@@ -8799,7 +8997,7 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">🔢 Plate Calculator</div>
         <div class="help-card-body">
-          Available inside ⚡ Workout Mode via the <strong>🔢 button</strong> in the footer. Enter your target weight and select your bar (45lb standard, 35lb women's, 15lb training bar). It instantly shows exactly which plates to load on each side — no mental math between sets.
+          Available inside ⚡ Workout Mode via the <strong>🔢 Plates</strong> button at the bottom. It starts with the weight of the set you're on, or enter your own, and select your bar (45lb standard, 35lb women's, 15lb training bar). It instantly shows exactly which plates to load on each side — no mental math between sets.
           <div class="help-tip"><span>💡</span><div>Tap Done to close the calculator and return directly to your workout.</div></div>
         </div>
       </div>
@@ -8812,7 +9010,7 @@ function renderHelp() {
         <div class="help-card-title">⚡ How to enter workout mode</div>
         <div class="help-card-body">
           Tap <span class="help-badge help-badge-gray">▶ Start Workout</span> at the top of the day. Training on a different day than planned? Open that day and tap <span class="help-badge help-badge-gray">▶ Do This Today</span>. This launches the full-screen workout interface built for actual gym use.
-          <div class="help-tip"><span>💡</span><div>Data you've already entered carries over into workout mode — and back again if you exit. Switch between them freely.</div></div>
+          <div class="help-tip"><span>💡</span><div>Prefer a list, or need to add an exercise? Tap ✕ Exit, then <strong>Add or Remove Exercises</strong>.</div></div>
         </div>
       </div>
       <div class="help-card">
@@ -8833,13 +9031,15 @@ function renderHelp() {
             <li><strong>Swipe right to check done</strong> — on any set row, swipe right with your finger to mark it done. A green ✓ slides in from the left. Faster than tapping the button with chalky hands.</li>
             <li><strong>Auto-fill sets</strong> — when you check Set 1 as done, Sets 2 and 3 automatically pre-fill with the same weight and reps. Just tap ✓ on each remaining set. If you need to adjust, change the number before checking.</li>
             <li><strong>Main Workout</strong> — large inputs with <strong>ghost progression numbers</strong> showing your suggested next weight and reps based on last session</li>
-            <li><strong>📝 Notes panel</strong> — open by default below the exercise. Shows your previous session notes as a reminder and lets you type new ones. Tap 📝 in the footer to hide it.</li>
+            <li><strong>− and + buttons</strong> — change the weight or reps of the set you're on without typing. A new weight carries to the sets after it</li>
+            <li><strong>⇄ Swap</strong> — machine taken? Do something else for today</li>
+            <li><strong>📝 Notes</strong> — tap to write a note or see last time's. An orange dot means there's a note to read</li>
             <li><strong>🔢 Plate Calculator</strong> (footer) — enter a target weight, pick your bar, and see exactly which plates to load per side</li>
             <li><strong>🏆 Wrap-Up screen</strong> — the last screen in workout mode. Rate how the workout felt (😴💪🔥💀) and add overall notes before saving.</li>
             <li><strong>Prev / Next buttons</strong> — alternative to swiping</li>
             <li><strong>"🏆 Finish & Save"</strong> replaces Next on the last exercise</li>
             <li><strong>🎉 Completion celebration</strong> — finishing a workout triggers a confetti burst on the completion screen. You've earned it.</li>
-            <li><strong>✕ Exit</strong> — returns to the log modal with all data intact</li>
+            <li><strong>✕ Exit</strong> — keep going, finish and save, or save it for later. A workout saved for later shows <strong>▶ Resume Workout</strong> on that day for a week, on the same phone</li>
           </ul>
         </div>
       </div>
@@ -10786,6 +10986,11 @@ async function deleteExercise(id) {
 async function openSwapExercise(ei) {
   const ex = _logExercises[ei];
   if (!ex) return;
+  saveSectionNotes();
+  document.getElementById('modal-title').textContent = `Swap: ${ex.name}`;
+  document.getElementById('modal-body').innerHTML = '<div class="loading" id="swap-loading">Finding options...</div>';
+  document.getElementById('modal-footer').innerHTML = '<button class="btn btn-ghost btn-full" onclick="swapDone()">Cancel</button>';
+  showModal();
   // Load library if not cached
   const lib = await loadExLibrary();
   // Find the exercise record
@@ -10825,11 +11030,12 @@ async function openSwapExercise(ei) {
       alternatives = [...new Set([...alternatives, ...bwFallbacks])];
     }
   }
-  if (!alternatives.length) { toast('No alternatives found'); return; }
-  document.getElementById('modal-title').textContent = `Swap: ${ex.name}`;
+  // They cancelled while it was looking
+  if (!document.getElementById('swap-loading') || document.getElementById('modal').style.display !== 'flex') return;
+  alternatives = alternatives.filter(a=>a.toLowerCase()!==ex.name.toLowerCase()).slice(0,6);
   document.getElementById('modal-body').innerHTML = `
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Select an exercise to replace <strong>${esc(ex.name)}</strong>:</div>
-    ${alternatives.slice(0,6).map(alt=>{
+    ${alternatives.length ? `<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px">Pick one to do instead of <strong>${esc(ex.name)}</strong>, just for today:</div>` : ''}
+    ${alternatives.map(alt=>{
       const altRecord = lib.find(e=>e.name.toLowerCase()===alt.toLowerCase());
       const meta = [altRecord?.muscle_group, altRecord?.equipment].filter(Boolean).join(' · ');
       return `<div class="swap-option" onclick="doSwapExercise(${esc(ei)},'${escJs(alt)}')">
@@ -10839,25 +11045,43 @@ async function openSwapExercise(ei) {
         </div>
         <span style="color:var(--orange);font-weight:700">→</span>
       </div>`;
-    }).join('')}`;
-  document.getElementById('modal-footer').innerHTML = `
-    <button class="btn btn-ghost btn-full" onclick="closeModal()">Cancel</button>`;
-  showModal();
+    }).join('')}
+    <div class="field" style="margin-top:14px">
+      <label>${alternatives.length ? 'Or type another exercise' : `What are you doing instead of ${esc(ex.name)}?`}</label>
+      <div style="display:flex;gap:8px">
+        <input id="swap-other" list="swap-names" autocomplete="off" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')doSwapExercise(${esc(ei)},this.value)">
+        <button class="btn btn-white" onclick="doSwapExercise(${esc(ei)},document.getElementById('swap-other').value)">Use</button>
+      </div>
+      <datalist id="swap-names">${lib.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>
+    </div>`;
 }
 
-function doSwapExercise(ei, newName) {
+async function doSwapExercise(ei, newName) {
   const ex = _logExercises[ei];
+  newName = (newName||'').trim();
   if (!ex) return;
-  ex.name = newName;
-  if (ex.type==='strength') {
-    ex.sets = ex.sets.map(s=>({...s,w:'',r:'',done:false}));
-  }
-  // Close swap overlay, rebuild log modal and re-show it
-  document.getElementById('modal').style.display = 'none';
-  document.getElementById('modal-title').textContent = document.getElementById('modal-title').textContent || 'Log Workout';
-  renderLogModal();
-  showModal();
+  if (!newName) { toast('Type an exercise first'); return; }
+  const done = (ex.sets||[]).filter(s=>s.done).length;
+  if (done && !await confirmModal(`You've checked off ${done} set${done!==1?'s':''} of ${ex.name}. Swapping clears ${done!==1?'them':'it'}.`, {okText:'Swap Anyway'})) return;
+  // Built fresh: the new one may be measured differently (box height, bodyweight), and a
+  // percentage of the old lift's max doesn't apply to it
+  const fresh = plannedExToLogEx({name:newName, sets:ex.sets?.length || ex.targetSets || 3, reps:ex.targetReps||''}, ex.section||'main');
+  _logExercises[ei] = {...fresh, expanded: !!ex.expanded};
+  // Clear the old boxes first, or they'd be read back in as this exercise's numbers
+  document.getElementById('modal-body').innerHTML = '';
+  saveDraft();
+  swapDone();
   toast(`Swapped to ${newName}`);
+}
+// Back to wherever Swap was tapped
+function swapDone() {
+  if (document.getElementById('workout-mode').classList.contains('show')) {
+    closeModal();
+    renderWorkoutMode();
+    return;
+  }
+  document.getElementById('modal-title').textContent = logTitle() || 'Log Workout';
+  renderLogModal();
 }
 
 // ═══════════════════════════════════════════════════
@@ -11304,6 +11528,8 @@ function loadBuilderWorkout(workout) {
   // Convert builder workout into log modal format
   _logDate = todayStr();
   _logId = null;
+  _logDayName = workout.workout_name || null;
+  _workoutStartTime = Date.now();
   _logExercises = [
     ...(workout.warmup   ||[]).map(ex=>plannedExToLogEx(ex,'warmup')),
     ...(workout.exercises||[]).map(ex=>plannedExToLogEx(ex,'main')),
