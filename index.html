@@ -1098,11 +1098,11 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
       </div>
       <div class="view-body pad-bottom" id="progress-body">
         <div id="chart-volume-wrap" class="chart-card" style="display:none">
-          <div class="chart-label">Volume over time (sets × weight)</div>
+          <div class="chart-label" id="chart-volume-label">Volume over time (sets × weight)</div>
           <canvas id="chart-volume" height="160"></canvas>
         </div>
         <div id="chart-weight-wrap" class="chart-card" style="display:none">
-          <div class="chart-label">Max weight over time</div>
+          <div class="chart-label" id="chart-weight-label">Max weight over time</div>
           <canvas id="chart-weight" height="160"></canvas>
         </div>
         <div id="chart-cardio-wrap" class="chart-card" style="display:none">
@@ -3628,13 +3628,13 @@ async function loadPrevNotes(dayName) {
   } catch(e) { return ''; }
 }
 
-function getPrevBest(name) {
-  const sessions = _prevCache[name] || [];
-  let best = 0, bestIsHeight = false;
-  sessions.forEach(s => (s.sets||[]).filter(st=>st.done&&st.w).forEach(st => {
-    if (parseFloat(st.w) > best) { best = parseFloat(st.w); bestIsHeight = !!st.height; }
+// Inches and pounds are never compared: pass isHeight to say which kind to look for.
+function getPrevBest(name, isHeight) {
+  let best = 0;
+  (_prevCache[name] || []).forEach(s => (s.sets||[]).filter(st=>st.done&&st.w&&!!st.height===isHeight).forEach(st => {
+    best = Math.max(best, parseFloat(st.w)||0);
   }));
-  return best > 0 ? `${best}${bestIsHeight ? 'in' : 'lb'}` : null;
+  return best > 0 ? `${best}${isHeight ? 'in' : 'lb'}` : null;
 }
 
 function getPrevSetResult(name, setIdx) {
@@ -3701,7 +3701,8 @@ function getProgressionSuggestion(name, setIdx, targetReps) {
   // Squat/deadlift (and their variants — Front Squat, Romanian Deadlift, Sumo
   // Deadlift, etc.) tolerate faster load increases than smaller upper-body lifts,
   // so they get a bigger jump when it's time to progress.
-  const weightIncrement = /squat|deadlift/i.test(name) ? 10 : 5;
+  // A box goes up in inches, where 5 more would be a big and risky jump.
+  const weightIncrement = set.height ? 2 : /squat|deadlift/i.test(name) ? 10 : 5;
 
   if (hitTop) {
     // Ready to increase weight
@@ -3740,6 +3741,11 @@ const CARDIO_NAME_RE = /\b(running|rowing|biking|cycling|cardio|swimming|walking
 const CARRY_NAME_RE  = /carry|sled push|sled pull|yoke|prowler|farmer/i;
 const BW_NAME_RE      = /push.?up|pull.?up|chin.?up|\bdip\b|muscle.?up|handstand|sit.?up|v.?up|crunch|leg raise|knee raise|toes.?to.?bar|\bplank\b|hollow|air squat/i;
 const HEIGHT_NAME_RE  = /box jump|box step.?up/i;
+
+function isBoxHeightName(name) {
+  const libType = (_exLibrary || []).find(e => e.name.toLowerCase() === (name||'').trim().toLowerCase())?.exercise_type;
+  return libType ? libType === 'height' : HEIGHT_NAME_RE.test(name||'');
+}
 
 function plannedExToLogEx(entry, section) {
   const name = typeof entry === 'string' ? entry : (entry?.name || '');
@@ -3990,7 +3996,7 @@ function buildExBlock(ex,ei){
   const totalSets = ex.type==='strength'?(ex.sets||[]).length:1;
   const isCarryEx = ex.type==='carry';
   const allDone = doneSets===totalSets&&totalSets>0;
-  const prevBest = ex.type==='strength'?getPrevBest(ex.name):null;
+  const prevBest = ex.type==='strength'?getPrevBest(ex.name, ex.setType==='height'):null;
   const prevHint = prevBest?`<span style="font-size:10.5px;color:var(--lime);margin-left:6px;font-family:var(--mono)">↑ ${esc(prevBest)}</span>`:'';
   const subLabel = isSimple?(allDone?'Done':'Tap to check off')
     : ex.type==='cardio'?'Cardio'
@@ -4317,7 +4323,7 @@ function addSet(ei){
     });
   }
   const last=_logExercises[ei].sets.slice(-1)[0];
-  _logExercises[ei].sets.push({w:last?.w||'',r:'',bw:last?.bw||false,done:false});
+  _logExercises[ei].sets.push({w:last?.w||'',r:'',bw:last?.bw||false,assisted:last?.assisted||false,height:last?.height||false,done:false});
   if(block)block.outerHTML=buildExBlock(_logExercises[ei],ei);
 }
 function removeSet(ei,si){
@@ -4388,7 +4394,7 @@ async function saveLog(){
         const unit = isHeightEx ? 'in' : 'lb';
         summaryParts.push(`${ex.name}: ${done.length}×${maxW}${unit}`);
         // Check if this is a PR
-        const prevBest = parseFloat(getPrevBest(ex.name))||0;
+        const prevBest = parseFloat(getPrevBest(ex.name, ex.setType==='height'))||0;
         if(maxW > prevBest){ newPRs.push(`${ex.name}: ${maxW}${unit}`); }
         autoSavePR(ex.name,maxW,unit);
       }
@@ -4962,9 +4968,10 @@ function openCopyProgram(id){
   if(!prog){ toast('Program not found'); return; }
   document.getElementById('modal-title').textContent = 'Make My Own Copy';
   document.getElementById('modal-body').innerHTML = `
-    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">You'll get your own version of <strong>${esc(prog.name)}</strong> to change however you like. Your coach's program stays as it is, and stays on your calendar until you remove it.</div>
+    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">You'll get your own version of <strong>${esc(prog.name)}</strong> to change however you like. Your coach's program stays as it is.</div>
     <div class="field"><label>Name</label><input id="copy-prog-name" type="text" maxlength="80" value="${esc('My '+prog.name)}" style="font-size:16px;padding:10px;font-family:var(--font)"></div>
-    <div class="field"><label>Start Date</label><input id="copy-prog-start" type="date" value="${esc(todayStr())}" style="font-size:16px;padding:10px;font-family:var(--font)"></div>`;
+    <div class="field"><label>Start Date (optional)</label><input id="copy-prog-start" type="date" style="font-size:16px;padding:10px;font-family:var(--font)">
+      <div style="font-size:12px;color:var(--text-muted);margin-top:6px">Leave this empty to keep it off your calendar for now. When you're ready, tap it in Programs and pick a start date.</div></div>`;
   document.getElementById('modal-footer').innerHTML = `
     <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
     <button class="btn btn-primary" id="copy-prog-btn" onclick="confirmCopyProgram('${escJs(id)}')">Copy &amp; Edit</button>`;
@@ -4973,7 +4980,7 @@ function openCopyProgram(id){
 
 async function confirmCopyProgram(id){
   const name = document.getElementById('copy-prog-name').value.trim();
-  const start = document.getElementById('copy-prog-start').value || todayStr();
+  const start = document.getElementById('copy-prog-start').value;
   const btn = document.getElementById('copy-prog-btn');
   if(!name){ toast('Enter a name'); return; }
   // The Programs page shows one card per name, so a repeat would hide the copy.
@@ -4983,7 +4990,7 @@ async function confirmCopyProgram(id){
   try{
     const prog = (await db('programs','GET',null,`?id=eq.${id}&select=*`))[0];
     copy = (await db('programs','POST',{name, schedule:prog.schedule, weeks:prog.weeks, tag:'Custom', description:prog.description, is_preset:false, created_by:currentUser.id}))[0];
-    await db('program_assignments','POST',{user_id:currentUser.id, program_id:copy.id, active:true, start_date:start});
+    if(start) await db('program_assignments','POST',{user_id:currentUser.id, program_id:copy.id, active:true, start_date:start});
   }catch(e){
     console.error(e); btn.disabled = false;
     if(copy) await db('programs','DELETE',null,`?id=eq.${copy.id}`).catch(()=>{}); // so trying again works
@@ -5198,8 +5205,8 @@ async function openEditProgram(id){
     _editProgId=id;
     const normalizeLoad = arr => (arr||[]).map(ex =>
       typeof ex === 'string'
-        ? {name:ex, sets:'', reps:'', setType:'weight', pct:'', pctRef:''}
-        : {name:ex.name||'', sets:ex.sets||'', reps:ex.reps||'', setType:ex.setType||'weight', pct:ex.pct||'', pctRef:ex.pctRef||''}
+        ? {name:ex, sets:'', reps:'', setType:isBoxHeightName(ex)?'height':'weight', pct:'', pctRef:''}
+        : {name:ex.name||'', sets:ex.sets||'', reps:ex.reps||'', setType:ex.setType||(isBoxHeightName(ex.name)?'height':'weight'), pct:ex.pct||'', pctRef:ex.pctRef||''}
     );
     _cpDays=(prog.schedule||[]).map(d=>({
       dow:d.dow, name:d.name,
@@ -5223,7 +5230,7 @@ function buildProgramModal(prog){
       const name = typeof ex === 'string' ? ex : (ex.name||'');
       const sets = typeof ex === 'string' ? '' : (ex.sets||'');
       const reps = typeof ex === 'string' ? '' : (ex.reps||'');
-      const setType = typeof ex === 'object' ? (ex.setType||'weight') : 'weight';
+      const setType = (typeof ex === 'object' && ex.setType) || (isBoxHeightName(name) ? 'height' : 'weight');
       const pct = typeof ex === 'object' ? (ex.pct||'') : '';
       const pctRef = typeof ex === 'object' ? (ex.pctRef||'') : '';
       const typeBtn = (val, label, color) =>
@@ -5247,11 +5254,12 @@ function buildProgramModal(prog){
         ${typeBtn('weight','Weight','var(--orange)')}
         ${typeBtn('bodyweight','BW','var(--lime)')}
         ${typeBtn('assisted','Assisted','var(--purple)')}
+        ${typeBtn('height','Box Height','var(--blue)')}
       </div>${pctSel}` : '';
-      return `<div class="cp-ex-row" id="cpex-${esc(dayIdx)}-${esc(section)}-${esc(ei)}">
+      return `<div class="cp-ex-row" id="cpex-${esc(dayIdx)}-${esc(section)}-${esc(ei)}"${isBoxHeightName(name)?' data-was-box="1"':''}>
         <div class="cp-ex-row-inputs">
           <input class="cp-ex-name" placeholder="Exercise name" value="${esc(name)}"
-            oninput="cpExField(${esc(dayIdx)},'${escJs(section)}',${esc(ei)},'name',this.value)">
+            oninput="cpExField(${esc(dayIdx)},'${escJs(section)}',${esc(ei)},'name',this.value);cpAutoHeight(${esc(dayIdx)},'${escJs(section)}',${esc(ei)},this)">
           <input class="cp-ex-sets" type="number" placeholder="Sets" value="${esc(sets)}" min="1" max="20"
             oninput="cpExField(${esc(dayIdx)},'${escJs(section)}',${esc(ei)},'sets',this.value)" title="Sets">
           <span style="color:var(--text-muted);font-size:13px;flex-shrink:0">×</span>
@@ -5388,6 +5396,16 @@ function cpSetType(dayIdx, section, exIdx, val, btn) {
     b.style.borderColor = isActive ? bColor : '';
     b.style.color = isActive ? '#fff' : '';
   });
+}
+
+// Typing "Box Jumps" picks Box Height by itself, and renaming it to a lift picks Weight again.
+function cpAutoHeight(dayIdx, section, exIdx, inp) {
+  const row = inp.closest('.cp-ex-row');
+  const current = row?.querySelector('.set-type-btn.active')?.dataset.val;
+  const isBox = isBoxHeightName(inp.value);
+  const next = isBox && current==='weight' && !row.dataset.wasBox ? 'height' : !isBox && current==='height' && row.dataset.wasBox ? 'weight' : null;
+  if (isBox) row.dataset.wasBox = '1'; else delete row.dataset.wasBox;
+  if (next) cpSetType(dayIdx, section, exIdx, next, row.querySelector(`.set-type-btn[data-val="${next}"]`));
 }
 
 function cpExField(dayIdx, section, exIdx, field, val) {
@@ -6428,11 +6446,11 @@ async function renderAthleteDetail(athlete, body) {
           </select>
         </div>
         <div id="coach-chart-vol-wrap" class="coach-chart-card" style="display:none">
-          <div class="coach-chart-label">Volume over time</div>
+          <div class="coach-chart-label" id="coach-chart-vol-label">Volume over time</div>
           <canvas id="coach-chart-vol" height="140"></canvas>
         </div>
         <div id="coach-chart-wt-wrap" class="coach-chart-card" style="display:none">
-          <div class="coach-chart-label">Max weight over time</div>
+          <div class="coach-chart-label" id="coach-chart-wt-label">Max weight over time</div>
           <canvas id="coach-chart-wt" height="140"></canvas>
         </div>
         <div id="coach-chart-cardio-wrap" class="coach-chart-card" style="display:none">
@@ -6476,20 +6494,13 @@ async function renderCoachCharts(athleteId) {
   try {
     const rows = await db('workouts','GET',null,
       `?user_id=eq.${athleteId}&select=date,exercises&order=date.asc&limit=200`);
-    const pts = [];
-    (rows||[]).forEach(w=>{
-      const ex=(w.exercises||[]).find(e=>e.name===exName&&e.type==='strength');
-      if(!ex) return;
-      const done=(ex.sets||[]).filter(s=>s.done&&s.w&&s.r);
-      if(!done.length) return;
-      const vol=done.reduce((n,s)=>n+parseFloat(s.w)*parseInt(s.r),0);
-      const maxW=Math.max(...done.map(s=>parseFloat(s.w)));
-      pts.push({date:w.date.slice(5),vol,maxW});
-    });
+    const {pts, isHeight} = exerciseTrend(rows, exName);
     if(empty) empty.style.display = pts.length?'none':'block';
     if(!pts.length){if(volWrap)volWrap.style.display='none';if(wtWrap)wtWrap.style.display='none';return;}
     if(volWrap)volWrap.style.display='';
     if(wtWrap)wtWrap.style.display='';
+    document.getElementById('coach-chart-vol-label').textContent = isHeight ? 'Total reps over time' : 'Volume over time';
+    document.getElementById('coach-chart-wt-label').textContent = isHeight ? 'Max box height over time (inches)' : 'Max weight over time';
     if(_coachVolChart)_coachVolChart.destroy();
     _coachVolChart=new Chart(document.getElementById('coach-chart-vol').getContext('2d'),{
       type:'bar',
@@ -6516,7 +6527,7 @@ function renderCoachCardioChart(athleteId, workouts) {
   if(_coachCardioChart)_coachCardioChart.destroy();
   _coachCardioChart=new Chart(document.getElementById('coach-chart-cardio').getContext('2d'),{
     type:'line',
-    data:{labels:data.map(d=>d.date),datasets:[{data:data.map(d=>d.dist),borderColor:'var(--orange)',backgroundColor:'rgba(255,92,0,0.1)',tension:.3,pointBackgroundColor:'var(--orange)',pointRadius:4,fill:true}]},
+    data:{labels:data.map(d=>d.date),datasets:[{data:data.map(d=>d.dist),borderColor:cssColor('--orange'),backgroundColor:'rgba(255,92,0,0.1)',tension:.3,pointBackgroundColor:cssColor('--orange'),pointRadius:4,fill:true}]},
     options:{...CHART_OPTS}
   });
 }
@@ -6986,7 +6997,8 @@ function getFormCues(exerciseName) {
 
 function buildWMStrength(ex,ei){
   const sm={warmup:{label:'Warm-Up',color:'#D97706'},main:{label:'Main Workout',color:'#FF5C00'},cooldown:{label:'Cool Down',color:'#AAFF00'}}[ex.section||'main']||{label:'Main Workout',color:'#FF5C00'};
-  const prevBest=getPrevBest(ex.name);
+  const prevBest=getPrevBest(ex.name, ex.setType==='height');
+  const isHeight=ex.setType==='height';
   const targetHint = ex.targetSets && ex.targetReps
     ? `<span style="font-size:10.5px;color:var(--orange);margin-left:6px;font-family:var(--mono)">Target: ${esc(ex.targetSets)}×${esc(ex.targetReps)}</span>`
     : '';
@@ -7015,8 +7027,8 @@ function buildWMStrength(ex,ei){
           ? (suggestion.w ? `+${suggestion.w}` : 'BW')
           : suggestion.w > 0
             ? `${suggestion.w}${suggestion.isIncrease?' ↑':''}`
-            : 'lb')
-      : 'lb';
+            : isHeight ? '24' : 'lb')
+      : isHeight ? '24' : 'lb';
     const rPh = suggestion && suggestion.r > 0 ? `${suggestion.r}` : 'reps';
     const isActive=!s.done&&(si===0||(ex.sets[si-1]?.done));
     return `<div class="wm-set-row ${isActive?'active-set':''} ${s.done?'done-set':''}" id="wm-set-${esc(si)}">
@@ -7027,8 +7039,8 @@ function buildWMStrength(ex,ei){
           oninput="wmSyncSet(${esc(ei)},${esc(si)},'w',this.value)"
           onfocus="this.select()"
           onkeydown="if(event.key==='Enter'||event.key==='Next'){event.preventDefault();this.closest('.wm-set-row').querySelectorAll('.wm-input')[1]?.focus()}"
-          step="2.5" min="0" inputmode="numeric">
-        <div class="wm-input-label">Weight</div>
+          step="${isHeight?1:2.5}" min="0" inputmode="numeric">
+        <div class="wm-input-label">${isHeight?'Height (in)':'Weight'}</div>
       </div>
       <div style="color:var(--text-muted);font-size:18px;font-weight:300">×</div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:2px">
@@ -7216,7 +7228,7 @@ function initSetSwipe() {
 
 function wmAddSet(ei){
   const last=_logExercises[ei].sets.slice(-1)[0];
-  _logExercises[ei].sets.push({w:last?.w||'',r:'',bw:last?.bw||false,done:false});
+  _logExercises[ei].sets.push({w:last?.w||'',r:'',bw:last?.bw||false,assisted:last?.assisted||false,height:last?.height||false,done:false});
   renderWorkoutMode();
 }
 function wmSyncCardio(ei,field,val){if(_logExercises[ei]?.cardio)_logExercises[ei].cardio[field]=val;}
@@ -8109,14 +8121,35 @@ function toggleHistExpand(id) {
 // ═══════════════════════════════════════════════════
 let _volumeChart=null, _weightChart=null, _cardioChart=null;
 
+// Chart.js draws on a canvas, which can't read var(--x).
+const cssColor = name => getComputedStyle(document.body).getPropertyValue(name).trim();
 const CHART_OPTS = {
   responsive:true, maintainAspectRatio:true,
   plugins:{legend:{display:false},tooltip:{backgroundColor:'#1F2937',titleColor:'#F9FAFB',bodyColor:'#9CA3AF',borderColor:'#374151',borderWidth:1}},
   scales:{
-    x:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.4)',font:{size:10,family:'JetBrains Mono'}}},
-    y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.4)',font:{size:10,family:'JetBrains Mono'}}}
+    x:{grid:{color:'rgba(128,128,128,0.18)'},ticks:{color:'#8B93A1',font:{size:10,family:'JetBrains Mono'}}},
+    y:{grid:{color:'rgba(128,128,128,0.18)'},ticks:{color:'#8B93A1',font:{size:10,family:'JetBrains Mono'}}}
   }
 };
+
+// Chart points for one exercise. A box height isn't a weight, so height × reps means
+// nothing: those exercises chart total reps instead of volume.
+function exerciseTrend(rows, exName) {
+  const found = [];
+  (rows||[]).forEach(w=>{
+    const ex=(w.exercises||[]).find(e=>e.name===exName&&e.type==='strength');
+    const done=(ex?.sets||[]).filter(s=>s.done&&s.w&&s.r);
+    if(done.length) found.push({date:w.date.slice(5), done, height:ex.setType==='height'});
+  });
+  const isHeight = !!found.length && found[found.length-1].height;
+  // Inches and pounds can't share a chart, so keep only the kind logged most recently.
+  const pts = found.filter(f=>f.height===isHeight).map(({date,done})=>({
+    date,
+    vol: done.reduce((n,s)=>n+(isHeight?1:parseFloat(s.w))*parseInt(s.r),0),
+    maxW: Math.max(...done.map(s=>parseFloat(s.w)))
+  }));
+  return {pts, isHeight};
+}
 
 async function renderProgressView() {
   // Populate exercise select from history
@@ -8144,16 +8177,7 @@ async function renderProgressCharts() {
   try {
     const rows = await db('workouts','GET',null,
       `?user_id=eq.${currentUser.id}&select=date,exercises&order=date.asc&limit=200`);
-    const dataPoints = [];
-    (rows||[]).forEach(w=>{
-      const ex=(w.exercises||[]).find(e=>e.name===exName&&e.type==='strength');
-      if(!ex) return;
-      const done=(ex.sets||[]).filter(s=>s.done&&s.w&&s.r);
-      if(!done.length) return;
-      const vol=done.reduce((n,s)=>n+parseFloat(s.w)*parseInt(s.r),0);
-      const maxW=Math.max(...done.map(s=>parseFloat(s.w)));
-      dataPoints.push({date:w.date.slice(5),vol,maxW});
-    });
+    const {pts: dataPoints, isHeight} = exerciseTrend(rows, exName);
     // Volume chart
     const vWrap=document.getElementById('chart-volume-wrap');
     const wWrap=document.getElementById('chart-weight-wrap');
@@ -8161,16 +8185,18 @@ async function renderProgressCharts() {
     if(dataPoints.length===0){vWrap.style.display='none';wWrap.style.display='none';empty.style.display='block';return;}
     empty.style.display='none';
     vWrap.style.display=''; wWrap.style.display='';
+    document.getElementById('chart-volume-label').textContent = isHeight ? 'Total reps over time' : 'Volume over time (sets × weight)';
+    document.getElementById('chart-weight-label').textContent = isHeight ? 'Max box height over time (inches)' : 'Max weight over time';
     if(_volumeChart) _volumeChart.destroy();
     _volumeChart = new Chart(document.getElementById('chart-volume').getContext('2d'),{
       type:'bar',
-      data:{labels:dataPoints.map(d=>d.date),datasets:[{data:dataPoints.map(d=>d.vol),backgroundColor:'rgba(255,92,0,0.2)',borderColor:'var(--orange)',borderWidth:2,borderRadius:4}]},
+      data:{labels:dataPoints.map(d=>d.date),datasets:[{data:dataPoints.map(d=>d.vol),backgroundColor:'rgba(255,92,0,0.2)',borderColor:cssColor('--orange'),borderWidth:2,borderRadius:4}]},
       options:{...CHART_OPTS}
     });
     if(_weightChart) _weightChart.destroy();
     _weightChart = new Chart(document.getElementById('chart-weight').getContext('2d'),{
       type:'line',
-      data:{labels:dataPoints.map(d=>d.date),datasets:[{data:dataPoints.map(d=>d.maxW),borderColor:'var(--lime)',backgroundColor:'rgba(170,255,0,0.1)',tension:.3,pointBackgroundColor:'var(--lime)',pointRadius:4,fill:true}]},
+      data:{labels:dataPoints.map(d=>d.date),datasets:[{data:dataPoints.map(d=>d.maxW),borderColor:cssColor('--lime'),backgroundColor:'rgba(170,255,0,0.1)',tension:.3,pointBackgroundColor:cssColor('--lime'),pointRadius:4,fill:true}]},
       options:{...CHART_OPTS}
     });
   } catch(e){console.error(e);}
@@ -8187,7 +8213,7 @@ function renderCardioChart(rows) {
   if(_cardioChart) _cardioChart.destroy();
   _cardioChart=new Chart(document.getElementById('chart-cardio').getContext('2d'),{
     type:'line',
-    data:{labels:data.map(d=>d.date),datasets:[{data:data.map(d=>d.dist),borderColor:'var(--orange)',backgroundColor:'rgba(255,92,0,0.1)',tension:.3,pointBackgroundColor:'var(--orange)',pointRadius:4,fill:true}]},
+    data:{labels:data.map(d=>d.date),datasets:[{data:data.map(d=>d.dist),borderColor:cssColor('--orange'),backgroundColor:'rgba(255,92,0,0.1)',tension:.3,pointBackgroundColor:cssColor('--orange'),pointRadius:4,fill:true}]},
     options:{...CHART_OPTS}
   });
 }
