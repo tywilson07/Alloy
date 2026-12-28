@@ -6312,6 +6312,34 @@ async function logEstimatedMaxes(exercises, dateStr){
   loadPctMaxes(true);
 }
 
+// Times are stored as minutes but typed and shown as 8:15 (1:02:30 for an hour or more)
+function parseMaxValue(text,unit){
+  const t=String(text||'').trim().replace(/\s*[:;]\s*/g,':');
+  if(unit==='min' && t.includes(':')){
+    if(!/^\d+(:[0-5]?\d){1,2}$/.test(t)) return NaN;
+    return Math.round(t.split(':').reduce((s,p)=>s*60+Number(p),0)/60*10000)/10000;
+  }
+  return /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
+}
+function fmtMax(value,unit){
+  if(unit!=='min') return String(value);
+  const s=Math.round(parseFloat(value)*60), two=n=>String(n).padStart(2,'0');
+  return s>=3600 ? `${Math.floor(s/3600)}:${two(Math.floor(s%3600/60))}:${two(s%60)}` : `${Math.floor(s/60)}:${two(s%60)}`;
+}
+function readMaxInput(unit){
+  const v=parseMaxValue(document.getElementById('max-val')?.value,unit);
+  if(v>0) return v;
+  toast(unit==='min'?'Type the time like 8:15':'Enter a number');
+  return null;
+}
+// Phone number pads have no colon, so times get the full keyboard
+function setMaxUnit(unit){
+  const i=document.getElementById('max-val');
+  document.getElementById('max-unit').value=unit;
+  i.inputMode=unit==='min'?'text':'decimal';
+  i.placeholder=unit==='min'?'8:15':unit==='lb'?'225':'10';
+}
+
 // For a time, lower is better
 function beatsMax(a,b){
   const x=parseFloat(a.value), y=parseFloat(b.value);
@@ -6351,7 +6379,7 @@ async function renderMaxes(){
         const isRecent=new Date(best.date)>new Date(Date.now()-30*86400e3);
         return `<div class="max-card" onclick="openMaxHistory('${escJs(mv.name)}','${escJs(mv.unit)}')">
           <div class="max-card-name">${esc(mv.name)}</div>
-          <div class="max-card-value">${esc(best.value)}<span class="max-card-unit">${esc(mv.unit)}</span></div>
+          <div class="max-card-value">${esc(fmtMax(best.value,mv.unit))}<span class="max-card-unit">${esc(mv.unit)}</span></div>
           <div class="max-card-date">${esc(fmtD(best.date))}</div>
           ${isRecent?'<div class="max-card-pr">↑ Recent PR</div>':''}
         </div>`;
@@ -6365,7 +6393,7 @@ async function renderMaxes(){
     if(custom.length){
       const cards=custom.map(([n,m])=>`<div class="max-card" onclick="openMaxHistory('${escJs(n)}','${escJs(m.unit)}')">
         <div class="max-card-name">${esc(n)}</div>
-        <div class="max-card-value">${esc(m.value)}<span class="max-card-unit">${esc(m.unit)}</span></div>
+        <div class="max-card-value">${esc(fmtMax(m.value,m.unit))}<span class="max-card-unit">${esc(m.unit)}</span></div>
         <div class="max-card-date">${esc(new Date(m.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</div>
       </div>`).join('');
       html+=`<div class="maxes-cat-title">Other / Custom</div><div class="maxes-grid">${cards}</div>`;
@@ -6385,7 +6413,7 @@ async function openMaxHistory(name,unit){
     <div style="font-size:12px;color:var(--gray-500);display:flex;align-items:center;gap:6px">${esc(new Date(m.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))} ${catTag(m.cat)}</div>
     <div style="display:flex;align-items:center;gap:8px">
       ${m.id===best?.id?'<span class="max-card-pr">PR</span>':''}
-      <div style="font-size:13.5px;font-weight:700;font-family:var(--mono)">${esc(m.value)} ${esc(unit)}</div>
+      <div style="font-size:13.5px;font-weight:700;font-family:var(--mono)">${esc(fmtMax(m.value,unit))} ${esc(unit)}</div>
       <button class="btn btn-danger btn-xs" onclick="deleteMax('${escJs(m.id)}','${escJs(name)}','${escJs(unit)}')">✕</button>
     </div>
   </div>`).join('');
@@ -6393,13 +6421,13 @@ async function openMaxHistory(name,unit){
   document.getElementById('modal-body').innerHTML=`
     ${best?`<div style="text-align:center;padding:14px 0 18px;border-bottom:1px solid var(--gray-200);margin-bottom:14px">
       <div style="font-size:10.5px;font-weight:700;color:var(--gray-400);letter-spacing:1px;text-transform:uppercase;margin-bottom:5px">All-Time Best</div>
-      <div style="font-size:40px;font-weight:800;font-family:var(--mono)">${esc(best.value)}<span style="font-size:16px;font-weight:400;color:var(--gray-500);margin-left:3px">${esc(unit)}</span></div>
+      <div style="font-size:40px;font-weight:800;font-family:var(--mono)">${esc(fmtMax(best.value,unit))}<span style="font-size:16px;font-weight:400;color:var(--gray-500);margin-left:3px">${esc(unit)}</span></div>
       <div style="font-size:12px;color:var(--gray-400);margin-top:3px">${esc(new Date(best.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}</div>
     </div>`:''}
     <div style="margin-bottom:12px">${histHtml||'<div style="color:var(--gray-400);font-size:13px;text-align:center;padding:14px 0">No entries yet</div>'}</div>
     <div class="divider"></div>
     <div class="row">
-      <div class="field"><label>Value</label><input id="max-val" type="number" step="0.5" placeholder="${unit==='lb'?'225':unit==='min'?'8.5':'10'}"></div>
+      <div class="field"><label>Value</label><input id="max-val" autocomplete="off" inputmode="${unit==='min'?'text':'decimal'}" placeholder="${unit==='lb'?'225':unit==='min'?'8:15':'10'}"></div>
       <div class="field"><label>Date</label><input id="max-date" type="date" value="${esc(todayStr())}"></div>
     </div>
     <div class="field"><label>Notes</label><input id="max-notes" placeholder="Optional context..."></div>`;
@@ -6410,10 +6438,10 @@ async function openMaxHistory(name,unit){
 }
 
 async function saveMax(name,unit){
-  const val=document.getElementById('max-val')?.value;
-  if(!val){toast('Enter a value');return;}
+  const val=readMaxInput(unit);
+  if(val===null)return;
   try{
-    await db('maxes','POST',{user_id:currentUser.id,name,cat:'Library',value:parseFloat(val),unit,date:document.getElementById('max-date')?.value||todayStr(),notes:document.getElementById('max-notes')?.value?.trim()||''});
+    await db('maxes','POST',{user_id:currentUser.id,name,cat:'Library',value:val,unit,date:document.getElementById('max-date')?.value||todayStr(),notes:document.getElementById('max-notes')?.value?.trim()||''});
     renderMaxes(); // refresh the card grid behind the modal (also refreshes _pctMaxCache)
     openMaxHistory(name,unit);toast('Max logged!');
   }catch(e){toast('Save failed');console.error(e);}
@@ -6421,7 +6449,7 @@ async function saveMax(name,unit){
 
 function pickMax(name,unit){
   document.getElementById('max-name').value=name;
-  document.getElementById('max-unit').value=unit;
+  setMaxUnit(unit);
   document.getElementById('max-val').focus();
 }
 function openLogMax(){
@@ -6430,12 +6458,12 @@ function openLogMax(){
   document.getElementById('modal-body').innerHTML=`
     <div class="muscle-filter">${all.map(m=>`<button class="muscle-chip" style="min-height:38px;padding:4px 14px" onclick="pickMax('${escJs(m.name)}','${escJs(m.unit)}')">${esc(m.name)}</button>`).join('')}</div>
     <div class="field"><label>Movement</label>
-      <input id="max-name" list="max-names" placeholder="Pick one above or type your own" onchange="const u=${esc(JSON.stringify(Object.fromEntries(all.map(m=>[m.name,m.unit]))))}[this.value];if(u)document.getElementById('max-unit').value=u">
+      <input id="max-name" list="max-names" placeholder="Pick one above or type your own" onchange="const u=${esc(JSON.stringify(Object.fromEntries(all.map(m=>[m.name,m.unit]))))}[this.value];if(u)setMaxUnit(u)">
       <datalist id="max-names">${allNames.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
     </div>
     <div class="row">
-      <div class="field"><label>Value</label><input id="max-val" type="number" inputmode="decimal" step="any" placeholder="225"></div>
-      <div class="field"><label>Unit</label><select id="max-unit"><option>lb</option><option>reps</option><option>min</option><option>mi</option></select></div>
+      <div class="field"><label>Value</label><input id="max-val" autocomplete="off" inputmode="decimal" placeholder="225"></div>
+      <div class="field"><label>Unit</label><select id="max-unit" onchange="setMaxUnit(this.value)"><option>lb</option><option>reps</option><option>min</option><option>mi</option></select></div>
     </div>
     <div class="field"><label>Date</label><input id="max-date" type="date" value="${esc(todayStr())}"></div>
     <div class="field"><label>Notes</label><input id="max-notes" placeholder="Context..."></div>`;
@@ -6447,10 +6475,11 @@ function openLogMax(){
 
 async function saveMaxGeneric(){
   const name=(document.getElementById('max-name')?.value||'').trim();
-  const val=document.getElementById('max-val')?.value;
-  if(!name||!val){toast('Fill in name and value');return;}
+  if(!name){toast('Pick a movement first');return;}
+  const unit=document.getElementById('max-unit')?.value||'lb', val=readMaxInput(unit);
+  if(val===null)return;
   try{
-    await db('maxes','POST',{user_id:currentUser.id,name,cat:'Custom',value:parseFloat(val),unit:document.getElementById('max-unit')?.value||'lb',date:document.getElementById('max-date')?.value||todayStr(),notes:document.getElementById('max-notes')?.value?.trim()||''});
+    await db('maxes','POST',{user_id:currentUser.id,name,cat:'Custom',value:val,unit,date:document.getElementById('max-date')?.value||todayStr(),notes:document.getElementById('max-notes')?.value?.trim()||''});
     closeModal();renderMaxes();toast('Max logged! 🏆'); // renderMaxes refreshes _pctMaxCache
   }catch(e){toast('Save failed');console.error(e);}
 }
@@ -6595,7 +6624,7 @@ async function renderAthleteDetail(athlete, body) {
     // Best PRs
     const bestByName = {};
     (maxes||[]).forEach(m=>{
-      if(!bestByName[m.name]||parseFloat(m.value)>parseFloat(bestByName[m.name].value)) bestByName[m.name]=m;
+      if(!bestByName[m.name]||beatsMax(m,bestByName[m.name])) bestByName[m.name]=m;
     });
     const topPRs = Object.values(bestByName).slice(0,6);
 
@@ -6621,7 +6650,7 @@ async function renderAthleteDetail(athlete, body) {
     const prHtml = topPRs.map(m=>`
       <div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;display:flex;align-items:center;justify-content:space-between">
         <div style="font-size:12.5px;font-weight:600;color:var(--text-secondary)">${esc(m.name)}</div>
-        <div style="font-size:16px;font-weight:800;font-family:var(--mono)">${esc(m.value)}<span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:2px">${esc(m.unit)}</span></div>
+        <div style="font-size:16px;font-weight:800;font-family:var(--mono)">${esc(fmtMax(m.value,m.unit))}<span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:2px">${esc(m.unit)}</span></div>
       </div>`).join('');
 
     body.innerHTML = `
