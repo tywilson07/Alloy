@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });
 
-// Push notifications (coach<->athlete messages) — the actual send happens server-side
+// Push notifications (messages and WOD invites) — the actual send happens server-side
 // (a Supabase Edge Function), this just displays whatever payload it sent.
 self.addEventListener('push', e => {
   let data = {};
@@ -22,6 +22,8 @@ self.addEventListener('push', e => {
       body,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
+      // A newer one about the same thing replaces the old one, and still makes a sound
+      ...(data.tag ? { tag: data.tag, renotify: true } : {}),
       data: { url: data.url || '/' },
     })
   );
@@ -35,7 +37,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windows => {
       for (const w of windows) {
-        if ('focus' in w) return w.focus();
+        if ('focus' in w) { w.postMessage({ alloyOpen: url }); return w.focus(); }
       }
       if (clients.openWindow) return clients.openWindow(url);
     })

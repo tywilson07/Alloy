@@ -79,7 +79,7 @@ html,body{height:100%;background:var(--bg);color:var(--text-primary);font-family
 #main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
 
 /* ── MESSAGES FLOATING BUBBLE ── */
-/* Sits above #bottom-nav (z-index 50) but well below .modal-overlay (600) — an open modal
+/* Sits above #bottom-nav (z-index 50) but well below .modal-overlay (950) — an open modal
    correctly covers it — and below the Partner/Group WOD invite banner (9998, see
    cfShowIncomingInvite) — the one real position conflict found (that banner spans nearly full
    width around the same corner), so it correctly wins if both are ever on screen at once. */
@@ -230,7 +230,8 @@ label{font-size:11px;font-weight:800;color:var(--text-muted);display:block;margi
 .max-card-pr{font-size:9.5px;font-weight:800;color:var(--orange);background:var(--orange-dim);border-radius:3px;padding:1px 6px;display:inline-block;margin-top:3px;text-transform:uppercase;letter-spacing:.5px;border:1px solid rgba(255,92,0,.251)}
 
 /* ── MODAL ── */
-.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:600;display:flex;align-items:flex-end;justify-content:center}
+/* Above the WOD card (900), which opens the invite window over itself */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:950;display:flex;align-items:flex-end;justify-content:center}
 @media(min-width:600px){.modal-overlay{align-items:center}}
 .modal{background:var(--surface);border-radius:var(--radius-lg) var(--radius-lg) 0 0;width:100%;max-width:460px;max-height:90vh;overflow-y:auto;display:flex;flex-direction:column;border-top:1px solid var(--border)}
 @media(min-width:600px){.modal{border-radius:var(--radius-lg);border:1px solid var(--border)}}
@@ -2427,6 +2428,13 @@ function enterApp() {
   checkFirstLogin(); // show onboarding tour for first-time athletes
   cfPreloadVoiceClips(); // background-fetch WOD timer voice clips (routes to TV, unlike speechSynthesis)
   cfListenForGroupInvites(); // live-only group/Partner WOD invites — see ALLOY — GROUP / PARTNER WOD SESSIONS
+  cfCheckGroupInvites(); // one that arrived while Alloy was closed
+  pushKeepAlive();
+  if (new URLSearchParams(location.search).has('open')) {
+    const url = location.href;
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => openFromNotification(url), 600); // after the calendar has opened
+  }
   msgStartGlobalListener(); // live "you have a new message" badge+toast for the rest of this session — refreshes the badge itself on start
   checkNotificationPrompt(); // one-time "enable notifications?" soft-ask — see its own comment for why this isn't just an instant native permission request
   msgBubbleUpdateVisibility(); // show the floating Messages bubble right away, not up to 1s late
@@ -6324,7 +6332,7 @@ function closeModal(){document.getElementById('modal').style.display='none';_cpD
 function modalOutsideClick(e){if(e.target===document.getElementById('modal'))closeModal();}
 
 // In-app replacement for window.confirm(). Returns a Promise<boolean>. Layered
-// above any open modal (z-index 700), so it works from buttons inside other modals.
+// above any open modal (z-index 960), so it works from buttons inside other modals.
 function confirmModal(message, { okText = 'Delete', danger = true } = {}) {
   return new Promise(resolve => {
     let host = document.getElementById('confirm-modal');
@@ -6332,7 +6340,7 @@ function confirmModal(message, { okText = 'Delete', danger = true } = {}) {
       host = document.createElement('div');
       host.id = 'confirm-modal';
       host.className = 'modal-overlay';
-      host.style.zIndex = '700';
+      host.style.zIndex = '960';
       document.body.appendChild(host);
     }
     const finish = val => {
@@ -7978,12 +7986,20 @@ async function msgSend() {
 // Fire-and-forget call to the send-push Edge Function — actually delivering the push
 // notification server-side (so it works even if the recipient's app is closed) is
 // its job, not this one's. Never allowed to affect whether the message itself sent.
-function msgTriggerPush(conversationId, body) {
-  authToken().then(token => token && fetch(`${SUPA_URL}/functions/v1/send-push`, {
-    method: 'POST',
-    headers: {'Content-Type':'application/json', 'Authorization':`Bearer ${token}`, 'apikey': SUPA_KEY},
-    body: JSON.stringify({conversationId, body})
-  })).catch(()=>{}); // best-effort — push not landing should never surface as an error to the sender
+function msgTriggerPush(conversationId, body) { sendPush({conversationId, body}); }
+
+// Resolves to the function's answer, or null. keepalive: still sent if Alloy is closed right away.
+async function sendPush(what) {
+  try {
+    const token = await authToken();
+    if (!token) return null;
+    const res = await fetch(`${SUPA_URL}/functions/v1/send-push`, {
+      method: 'POST', keepalive: true,
+      headers: {'Content-Type':'application/json', 'Authorization':`Bearer ${token}`, 'apikey': SUPA_KEY},
+      body: JSON.stringify(what)
+    });
+    return res.ok ? await res.json() : null;
+  } catch(e) { return null; }
 }
 
 async function msgMarkRead() {
@@ -8126,16 +8142,20 @@ async function renderPushStatus() {
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div>
             <div style="font-size:14px;font-weight:600;color:var(--text-primary)">✓ Enabled</div>
-            <div style="font-size:12px;color:var(--text-muted)">You'll be notified of new messages even when Alloy is closed</div>
+            <div style="font-size:12px;color:var(--text-muted)">You'll hear about new messages and WOD invites, even when Alloy is closed</div>
           </div>
-          <button class="btn btn-ghost btn-sm" onclick="pushDisable()">Turn Off</button>
-        </div>`;
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-white btn-sm" onclick="pushTest(this)">Send Test</button>
+            <button class="btn btn-ghost btn-sm" onclick="pushDisable()">Turn Off</button>
+          </div>
+        </div>
+        <div id="push-test-result" style="font-size:12px;line-height:1.5;color:var(--text-secondary)"></div>`;
     } else {
       el.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between">
           <div>
             <div style="font-size:14px;font-weight:600;color:var(--text-primary)">Message Alerts</div>
-            <div style="font-size:12px;color:var(--text-muted)">Get notified when you receive a new message, even if Alloy isn't open</div>
+            <div style="font-size:12px;color:var(--text-muted)">Hear about new messages and WOD invites, even when Alloy is closed</div>
           </div>
           <button class="btn btn-primary btn-sm" onclick="pushSubscribe()">Enable</button>
         </div>`;
@@ -8144,6 +8164,69 @@ async function renderPushStatus() {
     el.innerHTML = `<div style="font-size:12px;color:var(--text-muted)">Couldn't check notification status.</div>`;
   }
 }
+
+const PUSH_OFF_KEY = 'alloy_push_off'; // set by Turn Off, so opening Alloy doesn't turn it back on
+
+// Gets this phone's address for notifications and saves it to this account
+async function pushRegister() {
+  const reg = await navigator.serviceWorker.ready;
+  const key = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+  let sub = await reg.pushManager.getSubscription();
+  // One made with an older key is refused by Apple and Google, so replace it
+  const old = sub?.options?.applicationServerKey;
+  if (old && String(new Uint8Array(old)) !== String(key)) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const raw = sub.toJSON();
+  // Also takes over an endpoint already on file (this device was subscribed before, possibly
+  // under a different account).
+  await db('rpc/claim_push_subscription','POST',{
+    p_endpoint: raw.endpoint, p_p256dh: raw.keys.p256dh, p_auth: raw.keys.auth, p_user_agent: navigator.userAgent
+  });
+  try { localStorage.removeItem(PUSH_OFF_KEY); } catch(e) {}
+  return sub;
+}
+
+// Phones quietly change or drop their address, and then notifications just stop. So check it each
+// time Alloy opens, for anyone who already turned notifications on.
+async function pushKeepAlive() {
+  try {
+    if (!('PushManager' in window) || Notification.permission !== 'granted') return;
+    if (localStorage.getItem(PUSH_OFF_KEY)) return;
+    const reg = await navigator.serviceWorker.ready;
+    if (!await reg.pushManager.getSubscription()) {
+      const mine = await db('push_subscriptions','GET',null,`?user_id=eq.${currentUser.id}&select=id&limit=1`);
+      if (!mine?.length) return; // never on, or turned off before this check existed
+    }
+    await pushRegister();
+  } catch(e) { console.warn('Notification check failed', e); }
+}
+
+async function pushTest(btn) {
+  const out = document.getElementById('push-test-result');
+  const say = t => { if (out) { out.textContent = t; out.style.marginTop = '10px'; } };
+  btn.disabled = true;
+  say('Sending…');
+  try {
+    const sub = await pushRegister();
+    const res = await sendPush({ test: true, endpoint: sub.endpoint });
+    say(!res ? "Couldn't reach the notification service. Check your connection and try again."
+      : res.publicKey && res.publicKey !== VAPID_PUBLIC_KEY ? 'Alloy\'s notification keys don\'t match, so nothing can be delivered. (Error: keys)'
+      : res.sent ? 'Sent! It should pop up within a few seconds. If it doesn\'t, check that notifications are allowed for Alloy in your phone\'s settings, and that Do Not Disturb or Focus is off.'
+      : `Your phone's notification service refused it. (Error: ${res.failed?.[0]?.code || 'none on file'})`);
+  } catch(e) { say('Could not set up notifications on this phone. (Error: ' + (e.name || 'unknown') + ')'); }
+  btn.disabled = false;
+}
+
+// Tapping a notification: from a closed app it's in the address, from an open one sw.js tells us
+function openFromNotification(url) {
+  const what = new URL(url, location.origin).searchParams.get('open');
+  if (!currentUser || !what) return;
+  if (what === 'wod') cfCheckGroupInvites();
+  else if (what === 'messages' && !_cfTimerRunning && !_cfCountdownInterval) nav('messages');
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if (e.data?.alloyOpen) openFromNotification(e.data.alloyOpen);
+});
 
 async function pushSubscribe() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -8155,20 +8238,7 @@ async function pushSubscribe() {
     // iOS silently ignores a permission request that isn't inside a user-gesture call stack.
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { toast(perm === 'denied' ? 'Notifications blocked — check your browser/device settings' : 'Notifications not enabled'); return; }
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      });
-    }
-    const raw = sub.toJSON();
-    // Also takes over an endpoint already on file (this device was subscribed before, possibly
-    // under a different account).
-    await db('rpc/claim_push_subscription','POST',{
-      p_endpoint: raw.endpoint, p_p256dh: raw.keys.p256dh, p_auth: raw.keys.auth, p_user_agent: navigator.userAgent
-    });
+    await pushRegister();
     toast('Notifications enabled ✓');
     renderPushStatus();
   } catch(e) {
@@ -8185,6 +8255,7 @@ async function pushDisable() {
       await db('push_subscriptions','DELETE',null,`?endpoint=eq.${encodeURIComponent(sub.endpoint)}`).catch(()=>{});
       await sub.unsubscribe();
     }
+    try { localStorage.setItem(PUSH_OFF_KEY, '1'); } catch(e) {}
     toast('Notifications turned off');
     renderPushStatus();
   } catch(e) {
@@ -8220,7 +8291,7 @@ async function checkNotificationPrompt() {
       <div style="text-align:center;padding:8px 0 4px">
         <div style="font-size:44px;margin-bottom:10px">🔔</div>
         <div style="font-size:14px;color:var(--text-secondary);line-height:1.5">
-          Get notified the instant ${isCoach ? 'an athlete messages you' : 'your coach messages you'} —
+          Get notified the instant ${isCoach ? 'an athlete messages you' : 'your coach messages you'}, or someone invites you to a WOD —
           even when Alloy is closed. You can turn this off anytime in Settings.
         </div>
       </div>`;
@@ -13684,7 +13755,8 @@ function wlbSyncWODCard() {
   const wcBtn = document.getElementById('wc-start-btn');
   const mainBtn = document.getElementById('cf-timer-start-btn');
   if (wcBtn && mainBtn) {
-    wcBtn.textContent = mainBtn.textContent;
+    if (_cfActiveGroupSession?.status === 'pending') cfRenderGroupWaitingPanel();
+    else wcBtn.textContent = mainBtn.textContent;
     wcBtn.style.background = _cfTimerRunning ? 'var(--red)' : 'var(--cf-green)';
   }
   // Sync Next/Rest button on WOD card
@@ -14433,14 +14505,18 @@ function cfRenderRemoteTVMovements(state) {
 // joined device — see the refactor in cfWODCardStart() above), and depending on
 // format the result is either one shared score (Partner — cfLogPartnerScore()) or
 // each person's own independent score (any other format, tagged with session_id).
-// Same-room/live-only by design: there's no push-notification backend in this app,
-// so an invite only reaches a device that already has Alloy open (see cfListenFor-
-// GroupInvites()) — documented tradeoff, not a bug.
+// An invite arrives live if Alloy is open, as a notification if it isn't, and is looked up again
+// whenever Alloy is opened (cfCheckGroupInvites()). While waiting, the session is also re-read
+// every couple of seconds, because phones drop live connections without saying so.
 // ═══════════════════════════════════════════════════
 
 let _cfActiveGroupSession = null;   // the pending/active/finished session this device is part of, or null
 let _cfGroupInviteChannel = null;   // listens for NEW invites naming this user (set up once, at login)
 let _cfGroupSessionChannel = null;  // listens for updates to _cfActiveGroupSession specifically
+let _cfGroupPoll = null;            // re-reads the session, in case a live update was missed
+let _cfGroupUpdateSeq = 0;          // so a slow re-read can't undo a newer update
+let _cfClockOffset = null;          // server clock minus this phone's clock, in ms
+let _cfInvitesSeen = new Set();     // invites dismissed on this device since it was opened
 let _cfSupaClient = null;           // shared Supabase JS client, lazily created (cfLoadSupabaseClient() already exists above for the TV route)
 
 async function cfGetSupaClient() {
@@ -14457,6 +14533,26 @@ function cfDropSupaClient() {
   _cfSupaClient = null;
   _cfGroupInviteChannel = null;
   _cfGroupSessionChannel = null;
+  clearInterval(_cfGroupPoll);
+  _cfActiveGroupSession = null;
+  document.getElementById('cf-invite-banner')?.remove();
+}
+
+function cfIsGroupHost() {
+  return !!_cfActiveGroupSession && String(_cfActiveGroupSession.host_id) === String(currentUser?.id);
+}
+
+// Measure this phone's clock against the server's. The quickest of a few tries is the most accurate.
+async function cfMeasureClock() {
+  let best = null;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const t0 = Date.now(), server = Number(await db('rpc/server_time','POST',{})), t1 = Date.now();
+      if (server && (!best || t1 - t0 < best.trip)) best = { trip: t1 - t0, offset: server - (t0 + t1) / 2 };
+    } catch(e) {}
+  }
+  if (best) _cfClockOffset = best.offset;
+  return _cfClockOffset;
 }
 
 function cfSetInviteButtonVisible(visible) {
@@ -14504,6 +14600,7 @@ function cfApplyGroupSnapshot(snapshot) {
   });
   setTimeout(() => {
     _cfSetup = { ...snapshot.setup };
+    cfResetTimer(); // anything left from an earlier WOD would block the shared start
     _wlbIsIntervals = snapshot.isIntervals || false;
     _wlbIntervals = snapshot.intervals || [];
     _wlbRounds = snapshot.wlbRounds || 1;
@@ -14543,7 +14640,7 @@ async function cfOpenInviteModal() {
   document.getElementById('modal-title').textContent = '👥 Invite to Workout';
   document.getElementById('modal-body').innerHTML = `
     <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">
-      Invite someone to start this ${esc(_cfCurrentFormat)} WOD with you at the same time. They need Alloy open right now to see the invite — there's no push notification yet.
+      Invite someone to start this ${esc(_cfCurrentFormat)} WOD with you at the same time. They'll get a notification if they've turned them on. If not, the invite is waiting when they open Alloy.
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
       ${users.map(u => `
@@ -14573,19 +14670,24 @@ async function cfSendGroupInvite() {
     wod_snapshot: snapshot,
     participant_ids: [currentUser.id, ...participantIds],
     joined_ids: [currentUser.id],
-    status: 'pending',
-    created_at: new Date().toISOString()
+    status: 'pending'
   };
+  cfUnlockIOSAudioSession(); // from this tap, so the shared countdown can make sound later
+  cfUnlockSpeechSynthesis();
+  cfMeasureClock();
   try {
     const saved = await db('cf_group_sessions','POST',payload);
     _cfActiveGroupSession = saved?.[0] || { ...payload, id: null };
     closeModal();
     toast('Invite sent — waiting for others to join');
     cfSetInviteButtonVisible(false);
-    if (_cfActiveGroupSession.id) cfSubscribeToGroupSession(_cfActiveGroupSession.id);
+    if (_cfActiveGroupSession.id) {
+      cfSubscribeToGroupSession(_cfActiveGroupSession.id);
+      sendPush({ groupSessionId: _cfActiveGroupSession.id });
+    }
     cfRenderGroupWaitingPanel();
   } catch(e) {
-    toast('Could not send invite — run SQL migration first?');
+    toast('Could not send the invite. Try again');
   }
 }
 
@@ -14602,7 +14704,33 @@ async function cfListenForGroupInvites() {
         cfShowIncomingInvite(session);
       })
       .subscribe();
-  } catch(e) { /* best-effort — live invites just won't arrive if this fails */ }
+  } catch(e) { /* the check below and the one on return to the app still find invites */ }
+}
+
+// Finds an invite that arrived while Alloy was closed or asleep
+async function cfCheckGroupInvites() {
+  if (!currentUser || _cfActiveGroupSession || _cfTimerRunning || _cfCountdownInterval) return;
+  try {
+    const since = new Date(Date.now() - 60*60*1000).toISOString();
+    const rows = await db('cf_group_sessions','GET',null,
+      `?host_id=neq.${currentUser.id}&participant_ids=cs.{${currentUser.id}}&status=in.(pending,active)&created_at=gte.${since}&select=*&order=created_at.desc&limit=1`);
+    const s = rows?.[0];
+    if (!s || _cfActiveGroupSession || _cfInvitesSeen.has(s.id)) return;
+    // Once it's started, only offer it for the first few minutes
+    if (s.status === 'active' && Date.now() - new Date(s.start_at) > 5*60*1000) return;
+    if ((s.joined_ids||[]).some(id => String(id) === String(currentUser.id)) && s.status === 'active') return;
+    cfShowIncomingInvite(s);
+  } catch(e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !currentUser) return;
+  cfCheckGroupInvites();
+  cfRefreshGroupSession();
+});
+
+function cfDismissInvite(sessionId) {
+  _cfInvitesSeen.add(sessionId);
+  document.getElementById('cf-invite-banner')?.remove();
 }
 
 function cfShowIncomingInvite(session) {
@@ -14615,7 +14743,7 @@ function cfShowIncomingInvite(session) {
     <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px">You're invited to <strong>${esc(session.wod_name)}</strong> (${esc(session.format)})</div>
     <div style="display:flex;gap:8px">
       <button class="btn btn-primary btn-sm" style="flex:1" onclick="cfJoinGroupSession(${esc(session.id)})">Join</button>
-      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cf-invite-banner').remove()">Dismiss</button>
+      <button class="btn btn-ghost btn-sm" onclick="cfDismissInvite(${esc(session.id)})">Dismiss</button>
     </div>
   `;
   document.body.appendChild(el);
@@ -14623,17 +14751,21 @@ function cfShowIncomingInvite(session) {
 
 async function cfJoinGroupSession(sessionId) {
   document.getElementById('cf-invite-banner')?.remove();
+  cfUnlockIOSAudioSession(); // from this tap, so the shared countdown can make sound later
+  cfUnlockSpeechSynthesis();
   try {
-    const rows = await db('cf_group_sessions','GET',null,`?id=eq.${sessionId}&select=*`);
+    const [rows] = await Promise.all([db('cf_group_sessions','GET',null,`?id=eq.${sessionId}&select=*`), cfMeasureClock()]);
     const session = rows?.[0];
-    if (!session) { toast('Invite no longer available'); return; }
+    if (!session || !['pending','active'].includes(session.status)) { toast('That invite has ended'); return; }
     const joined = Array.from(new Set([...(session.joined_ids||[]).map(String), String(currentUser.id)]));
     await db('cf_group_sessions','PATCH',{joined_ids: joined},`?id=eq.${sessionId}`);
     _cfActiveGroupSession = { ...session, joined_ids: joined };
     cfSubscribeToGroupSession(sessionId);
     cfApplyGroupSnapshot(session.wod_snapshot);
     cfSetInviteButtonVisible(false);
-    toast('Joined — waiting for host to start');
+    if (session.status === 'pending') toast('Joined — waiting for host to start');
+    // Once the card is up, show the waiting state, or go straight in if it has already begun
+    setTimeout(() => { if (_cfActiveGroupSession?.id === sessionId) cfOnGroupSessionUpdate(_cfActiveGroupSession); }, 300);
   } catch(e) { toast('Could not join — try again'); }
 }
 
@@ -14641,6 +14773,8 @@ async function cfJoinGroupSession(sessionId) {
 // (Realtime echoes its own writes back) and every joined participant's, off one
 // code path, rather than a host-specific vs. participant-specific split. ──
 function cfSubscribeToGroupSession(sessionId) {
+  clearInterval(_cfGroupPoll);
+  _cfGroupPoll = setInterval(cfRefreshGroupSession, 2000);
   cfGetSupaClient().then(supa => {
     if (_cfGroupSessionChannel) { try { _cfGroupSessionChannel.unsubscribe(); } catch(e) {} }
     _cfGroupSessionChannel = supa.channel('group-session-' + sessionId)
@@ -14650,11 +14784,35 @@ function cfSubscribeToGroupSession(sessionId) {
   }).catch(()=>{});
 }
 
+// Only needed until the clock starts, or while partners share one clock and one score
+async function cfRefreshGroupSession() {
+  const s = _cfActiveGroupSession;
+  if (!s?.id || document.visibilityState !== 'visible') return;
+  if (s.status !== 'pending' && !(s.status === 'active' && (s.format === 'Partner' || _cfCountdownInterval))) return;
+  const seq = _cfGroupUpdateSeq;
+  try {
+    const fresh = (await db('cf_group_sessions','GET',null,`?id=eq.${s.id}&select=*`))?.[0];
+    if (!fresh || seq !== _cfGroupUpdateSeq || _cfActiveGroupSession?.id !== s.id) return;
+    const key = x => JSON.stringify([x.status, x.start_at && +new Date(x.start_at), (x.joined_ids||[]).length, x.stopped_elapsed, !!x.final_score]);
+    if (key(fresh) !== key(_cfActiveGroupSession)) cfOnGroupSessionUpdate(fresh);
+  } catch(e) {}
+}
+
 function cfOnGroupSessionUpdate(session) {
-  const prevStoppedElapsed = _cfActiveGroupSession?.stopped_elapsed;
+  if (!_cfActiveGroupSession || _cfActiveGroupSession.id !== session.id) return; // left it already
+  _cfGroupUpdateSeq++;
+  const prevStoppedElapsed = _cfActiveGroupSession.stopped_elapsed;
   _cfActiveGroupSession = session;
   if (session.status === 'active' && session.start_at) cfSyncGroupStart(session.start_at);
-  else if (session.status === 'pending') cfRenderGroupWaitingPanel();
+  else if (session.status === 'pending') {
+    if (_cfCountdownInterval) { cfCancelCountdown(true); if (!cfIsGroupHost()) toast('The host stopped the countdown'); }
+    cfRenderGroupWaitingPanel();
+  }
+  else if (session.status === 'cancelled') {
+    cfLeaveGroupSession();
+    toast('The host cancelled the group WOD');
+    return;
+  }
   else if (session.status === 'finished') cfHandleGroupSessionFinished(session);
   // Partner format: one shared clock, not two independently-running ones that happen
   // to start together — whoever stops it first broadcasts the exact elapsed seconds,
@@ -14664,6 +14822,18 @@ function cfOnGroupSessionUpdate(session) {
   if (session.format === 'Partner' && session.stopped_elapsed != null && session.stopped_elapsed !== prevStoppedElapsed) {
     cfReceivePartnerStop(session.stopped_elapsed);
   }
+}
+
+// The host stopping the countdown stops it for everyone; a guest stopping it only leaves
+function cfGroupCountdownCancelled() {
+  const s = _cfActiveGroupSession;
+  if (!s || s.status !== 'active' || _wlbWorkoutStarted) return;
+  if (!cfIsGroupHost()) { cfLeaveGroupSession(); toast('You left the group WOD'); return; }
+  _cfActiveGroupSession = { ...s, status: 'pending', start_at: null };
+  _cfGroupUpdateSeq++;
+  if (_cfFsActive) cfExitFullscreen();
+  cfRenderGroupWaitingPanel();
+  db('cf_group_sessions','PATCH',{status:'pending', start_at:null},`?id=eq.${s.id}`).catch(()=>toast("Couldn't stop the others' countdown"));
 }
 
 // Set right before calling cfToggleTimer() from cfReceivePartnerStop(), so applying a
@@ -14691,34 +14861,32 @@ function cfRenderGroupWaitingPanel() {
   const statusEl = document.getElementById('wc-group-status');
   const startBtn = document.getElementById('wc-start-btn');
   if (!s || s.status !== 'pending') { if (statusEl) statusEl.style.display = 'none'; return; }
-  const isHost = String(s.host_id) === String(currentUser.id);
   if (statusEl) {
     statusEl.style.display = '';
     statusEl.textContent = `👥 ${(s.joined_ids||[]).length}/${(s.participant_ids||[]).length} joined`;
   }
   if (startBtn) {
-    if (isHost) {
-      startBtn.textContent = '▶ Start for Everyone';
-      startBtn.disabled = false;
-      startBtn.style.opacity = '';
-      startBtn.onclick = cfHostStartGroupSession;
-    } else {
-      startBtn.textContent = 'Waiting for host to start…';
-      startBtn.disabled = true;
-      startBtn.style.opacity = '0.5';
-    }
+    const isHost = cfIsGroupHost();
+    startBtn.textContent = isHost ? '▶ Start for Everyone' : 'Waiting for host to start…';
+    startBtn.disabled = !isHost;
+    startBtn.style.opacity = isHost ? '' : '0.5';
   }
 }
 
+let _cfGroupStarting = false;
 async function cfHostStartGroupSession() {
   const s = _cfActiveGroupSession;
-  if (!s || String(s.host_id) !== String(currentUser.id)) return;
-  const startAt = new Date(Date.now() + 5000).toISOString();
+  if (!s || !cfIsGroupHost() || _cfGroupStarting) return;
+  _cfGroupStarting = true;
   try {
-    await db('cf_group_sessions','PATCH',{status:'active', start_at:startAt},`?id=eq.${s.id}`);
-    // Realtime delivers the update back to this device too — cfSyncGroupStart() (via
-    // cfOnGroupSessionUpdate) drives the actual countdown/launch, so nothing else here.
+    if (await cfMeasureClock() == null) throw new Error('no shared clock');
+    // At least 10 seconds, so the signal reaches every phone before the count matters
+    const lead = Math.max(10, _cfLeadinSeconds) * 1000;
+    const startAt = new Date(Date.now() + _cfClockOffset + lead).toISOString();
+    await db('cf_group_sessions','PATCH',{status:'active', start_at:startAt, stopped_elapsed:null},`?id=eq.${s.id}`);
+    cfOnGroupSessionUpdate({ ..._cfActiveGroupSession, status:'active', start_at:startAt, stopped_elapsed:null });
   } catch(e) { toast('Could not start — try again'); }
+  _cfGroupStarting = false;
 }
 
 // Runs on every joined device (host included) once the session flips to 'active' —
@@ -14731,18 +14899,24 @@ function cfSyncGroupStart(startAtIso) {
   const statusEl = document.getElementById('wc-group-status');
   if (statusEl) statusEl.style.display = 'none';
   cfSetInviteButtonVisible(false);
-  cfUnlockIOSAudioSession();
-  cfUnlockSpeechSynthesis();
+  // Not from a tap here, so keep using the sound that joining or inviting unlocked:
+  // an iPhone would leave a new one silent
+  cfGetAudioCtx();
   try { cfEnterFullscreen(); } catch(e) {}
-  const msUntil = new Date(startAtIso).getTime() - Date.now();
-  cfRunLeadinCountdown(Math.max(0, Math.round(msUntil / 1000)));
+  cfRunLeadinCountdown(0, new Date(startAtIso).getTime() - (_cfClockOffset || 0));
 }
 
 function cfLeaveGroupSession() {
+  clearInterval(_cfGroupPoll);
+  if (_cfActiveGroupSession?.id) _cfInvitesSeen.add(_cfActiveGroupSession.id);
+  // Backing out before the start: tell everyone waiting
+  if (_cfActiveGroupSession?.status === 'pending' && cfIsGroupHost()) {
+    db('cf_group_sessions','PATCH',{status:'cancelled'},`?id=eq.${_cfActiveGroupSession.id}`).catch(()=>{});
+  }
   if (_cfGroupSessionChannel) { try { _cfGroupSessionChannel.unsubscribe(); } catch(e) {} _cfGroupSessionChannel = null; }
   _cfActiveGroupSession = null;
   const startBtn = document.getElementById('wc-start-btn');
-  if (startBtn) { startBtn.onclick = cfWODCardStart; startBtn.textContent = '▶ Start'; startBtn.disabled = false; startBtn.style.opacity = ''; }
+  if (startBtn) { startBtn.textContent = '▶ Start'; startBtn.disabled = false; startBtn.style.opacity = ''; }
   const statusEl = document.getElementById('wc-group-status');
   if (statusEl) statusEl.style.display = 'none';
   cfSetInviteButtonVisible(true);
@@ -17257,6 +17431,7 @@ let _cfSetup = {
 // iOS Safari only allows playback on a context that was resumed inside a user
 // gesture, so creating a fresh AudioContext per beep (as this used to do) is silent on iOS.
 function cfBeep(frequency, duration, volume) {
+  if (_cfCatchingUp) return;
   try {
     var ctx = cfGetAudioCtx();
     if (!ctx) return;
@@ -17703,6 +17878,7 @@ async function cfPreloadVoiceClips() {
 }
 
 function cfSpeak(text) {
+  if (_cfCatchingUp) return;
   // Prefer a pre-generated clip — it's the only path that reliably reaches TV speakers
   // when mirrored, since speechSynthesis audio stays on-device on iOS.
   const buf = _cfVoiceBufferCache[text];
@@ -17752,6 +17928,11 @@ function cfWODCardStart() {
   // for beeps fired later from setInterval, since iOS unlock is per-context-instance.
   cfUnlockIOSAudioSession();
   cfUnlockSpeechSynthesis();
+  if (_cfActiveGroupSession?.status === 'pending') {
+    if (cfIsGroupHost()) cfHostStartGroupSession();
+    else toast('Waiting for the host to start');
+    return;
+  }
   // Hitting Start also puts up the big-format TV timer (see ALLOY — FULLSCREEN TV TIMER)
   // so mirroring the phone to a TV shows a clean display automatically — no separate toggle needed.
   // Must never throw here: a fullscreen failure should never be able to block the workout from starting.
@@ -17775,7 +17956,11 @@ function cfWODCardStart() {
 // Extracted from cfWODCardStart() so a group/Partner WOD's synced start signal
 // (see ALLOY — GROUP / PARTNER WOD SESSIONS) can drive the exact same countdown
 // overlay/audio, just triggered by a Realtime start_at offset instead of a button tap.
-function cfRunLeadinCountdown(startCount) {
+// goAt: the moment "GO!" lands. Group WODs pass a shared one; otherwise it's startCount from now.
+function cfRunLeadinCountdown(startCount, goAt) {
+  if (goAt) startCount = Math.ceil((goAt - Date.now()) / 1000);
+  else goAt = Date.now() + startCount * 1000;
+  _cfClockZero = null;
   if (startCount > 0) {
     var ov=document.getElementById('cf-countdown-overlay');
     var wov=document.getElementById('wc-countdown-overlay');
@@ -17800,7 +17985,9 @@ function cfRunLeadinCountdown(startCount) {
     };
     setNum(count);
     _cfCountdownInterval=setInterval(function(){
-      count--;
+      var left=Math.ceil((goAt-Date.now())/1000);
+      if(left===count) return;
+      count=left;
       if(count>3){setNum(count);}
       else if(count===3){setNum('3','var(--cf-green)');sayCount('3');}
       else if(count===2){setNum('2','var(--cf-green)');sayCount('2');}
@@ -17814,12 +18001,14 @@ function cfRunLeadinCountdown(startCount) {
         var wt2=document.getElementById('wc-timer');if(wt2)wt2.style.color='var(--cf-green)';
         _wlbWorkoutStarted=true;
         _cfFreshStart=true;
+        _cfClockZero=goAt+1000;
         cfToggleTimer();
       }
-    },1000);
+    },50);
   } else {
     _wlbWorkoutStarted=true;
     _cfFreshStart=true;
+    if (startCount < 0) _cfClockZero=goAt+1000; // joined after the start: pick up at the right time
     cfToggleTimer();
   }
 }
@@ -17886,7 +18075,7 @@ function cfStartWithCountdown() {
   }, 1000);
 }
 
-function cfCancelCountdown() {
+function cfCancelCountdown(fromHost) {
   if (_cfCountdownInterval) {
     clearInterval(_cfCountdownInterval);
     _cfCountdownInterval = null;
@@ -17900,6 +18089,7 @@ function cfCancelCountdown() {
   if (overlay) overlay.style.display = 'none';
   const wcOverlay = document.getElementById('wc-countdown-overlay');
   if (wcOverlay) wcOverlay.style.display = 'none';
+  if (!fromHost) cfGroupCountdownCancelled();
 }
 
 // ── Timer core ──
@@ -18015,7 +18205,8 @@ function cfToggleTimer() {
         cfStartIntervals();
       }
     }
-    _cfTimerInterval = setInterval(cfTimerTick, 1000);
+    cfStartTicking(_cfClockZero || Date.now());
+    _cfClockZero = null;
   } else {
     if (btn) btn.textContent = 'Resume';
     if (nextBtn) nextBtn.style.display = 'none';
@@ -18033,6 +18224,25 @@ function cfToggleTimer() {
     }
     _cfSuppressPartnerBroadcast = false;
   }
+}
+
+// One tick per real second since zeroMs. Phones pause timers while locked or in another app, so on
+// return the missed seconds are played through silently and the clock is right again.
+let _cfClockZero = null;    // when the clock should read zero, if the lead-in already set it
+let _cfCatchingUp = false;  // true while playing through missed seconds: no beeps or voice
+function cfStartTicking(zeroMs) {
+  clearInterval(_cfTimerInterval);
+  let done = 0;
+  const id = _cfTimerInterval = setInterval(() => {
+    const due = Math.floor((Date.now() - zeroMs) / 1000);
+    try {
+      while (done < due && _cfTimerRunning && _cfTimerInterval === id) {
+        done++;
+        _cfCatchingUp = done < due;
+        cfTimerTick();
+      }
+    } finally { _cfCatchingUp = false; }
+  }, 100);
 }
 
 function cfTimerTick() {
