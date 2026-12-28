@@ -1266,7 +1266,7 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
     <div class="view" id="view-maxes">
       <div class="view-header">
         <div class="view-title">Maxes &amp; PRs</div>
-        <button class="btn btn-primary btn-sm" onclick="openLogMax()">+ Log Max</button>
+        <button class="btn btn-primary btn-sm" onclick="openLogMax()">+ Add</button>
       </div>
       <div class="view-body pad-bottom" id="maxes-body"></div>
     </div>
@@ -1837,9 +1837,9 @@ html.tv-mode .fs-controls, html.tv-mode .fs-exit-btn { display: none !important;
       </div>
       <!-- LIFT SECTION — always visible -->
       <div style="padding:10px 16px 4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted)">Lifting</div>
-      <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('builder');closeMoreMenu()"><span>🏗️</span>Workout Builder</button>
       <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('history');closeMoreMenu()"><span>📖</span>History</button>
       <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('progress');closeMoreMenu()"><span>📈</span>Progress</button>
+      <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('builder');closeMoreMenu()"><span>🏗️</span>Workout Builder</button>
       <button class="more-menu-item" onclick="alloySwitchMode('lift');nav('templates');closeMoreMenu()"><span>📁</span>Templates</button>
       <div id="more-menu-coach" style="display:none">
         <div style="padding:10px 16px 4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted)">Lift Coaching</div>
@@ -6312,6 +6312,11 @@ async function logEstimatedMaxes(exercises, dateStr){
   loadPctMaxes(true);
 }
 
+// For a time, lower is better
+function beatsMax(a,b){
+  const x=parseFloat(a.value), y=parseFloat(b.value);
+  return a.unit==='min' ? x<y : x>y;
+}
 async function renderMaxes(){
   const body=document.getElementById('maxes-body');
   body.innerHTML='<div class="loading">Loading...</div>';
@@ -6320,7 +6325,7 @@ async function renderMaxes(){
     await loadPctMaxes(true); // working-max view for the barbell lifts uses the same resolution as programming
     const bestByName={};
     (allMaxes||[]).forEach(m=>{
-      if(!bestByName[m.name]||parseFloat(m.value)>parseFloat(bestByName[m.name].value))bestByName[m.name]=m;
+      if(!bestByName[m.name]||beatsMax(m,bestByName[m.name]))bestByName[m.name]=m;
     });
     const fmtD = d => d ? new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '';
     let html='';
@@ -6330,11 +6335,7 @@ async function renderMaxes(){
         // estimate) — the exact number programming uses — not the all-time best.
         if (PCT_LIFTS.includes(mv.name)) {
           const wm = _pctMaxCache && _pctMaxCache[mv.name];
-          if (!wm || !(wm.value>0)) return `<div class="max-card" onclick="openMaxHistory('${escJs(mv.name)}','${escJs(mv.unit)}')">
-            <div class="max-card-name">${esc(mv.name)}</div>
-            <div class="max-card-value" style="color:var(--gray-300)">—</div>
-            <div style="margin-top:5px"><button class="btn btn-xs btn-ghost">+ Log</button></div>
-          </div>`;
+          if (!wm || !(wm.value>0)) return '';
           const tag = wm.source==='manual' ? 'logged' : 'est.';
           const diverged = wm.source==='manual' && wm.est && Math.abs(wm.est - wm.value) >= wm.value*0.1;
           const arrow = wm.est > wm.value ? '↑' : '↓';
@@ -6346,11 +6347,7 @@ async function renderMaxes(){
           </div>`;
         }
         const best=bestByName[mv.name];
-        if(!best)return `<div class="max-card" onclick="openMaxHistory('${escJs(mv.name)}','${escJs(mv.unit)}')">
-          <div class="max-card-name">${esc(mv.name)}</div>
-          <div class="max-card-value" style="color:var(--gray-300)">—</div>
-          <div style="margin-top:5px"><button class="btn btn-xs btn-ghost">+ Log</button></div>
-        </div>`;
+        if(!best)return '';
         const isRecent=new Date(best.date)>new Date(Date.now()-30*86400e3);
         return `<div class="max-card" onclick="openMaxHistory('${escJs(mv.name)}','${escJs(mv.unit)}')">
           <div class="max-card-name">${esc(mv.name)}</div>
@@ -6359,7 +6356,8 @@ async function renderMaxes(){
           ${isRecent?'<div class="max-card-pr">↑ Recent PR</div>':''}
         </div>`;
       }).join('');
-      html+=`<div class="maxes-cat-title">${esc(cat)}</div><div class="maxes-grid">${cards}</div>`;
+      // Only what they have a record for; everything else is behind + Add
+      if(cards) html+=`<div class="maxes-cat-title">${esc(cat)}</div><div class="maxes-grid">${cards}</div>`;
     });
     // Custom maxes
     const libNames=new Set(Object.values(MAXES_CATEGORIES).flat().map(m=>m.name));
@@ -6380,7 +6378,7 @@ async function openMaxHistory(name,unit){
   let rows=[];
   try{rows=await db('maxes','GET',null,`?user_id=eq.${currentUser.id}&name=eq.${encodeURIComponent(name)}&order=date.desc&select=*`);}
   catch(e){toast('Could not load history');return;}
-  const best=rows.reduce((m,x)=>parseFloat(x.value)>parseFloat(m?.value||0)?x:m,null);
+  const best=rows.reduce((m,x)=>!m||beatsMax(x,m)?x:m,null);
   const catTag = c => c==='Estimated' ? '<span style="font-size:9.5px;font-weight:700;color:var(--gray-400);text-transform:uppercase;letter-spacing:.5px">est.</span>'
     : (c==='Auto-Detected' ? '<span style="font-size:9.5px;font-weight:700;color:var(--gray-400);text-transform:uppercase;letter-spacing:.5px">auto</span>' : '');
   const histHtml=(rows||[]).map(m=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--gray-100)">
@@ -6401,7 +6399,7 @@ async function openMaxHistory(name,unit){
     <div style="margin-bottom:12px">${histHtml||'<div style="color:var(--gray-400);font-size:13px;text-align:center;padding:14px 0">No entries yet</div>'}</div>
     <div class="divider"></div>
     <div class="row">
-      <div class="field"><label>Value</label><input id="max-val" type="number" step="0.5" placeholder="${unit==='lb'?'225':'12:34'}"></div>
+      <div class="field"><label>Value</label><input id="max-val" type="number" step="0.5" placeholder="${unit==='lb'?'225':unit==='min'?'8.5':'10'}"></div>
       <div class="field"><label>Date</label><input id="max-date" type="date" value="${esc(todayStr())}"></div>
     </div>
     <div class="field"><label>Notes</label><input id="max-notes" placeholder="Optional context..."></div>`;
@@ -6421,16 +6419,22 @@ async function saveMax(name,unit){
   }catch(e){toast('Save failed');console.error(e);}
 }
 
+function pickMax(name,unit){
+  document.getElementById('max-name').value=name;
+  document.getElementById('max-unit').value=unit;
+  document.getElementById('max-val').focus();
+}
 function openLogMax(){
-  const allNames=Object.values(MAXES_CATEGORIES).flat().map(m=>m.name);
-  document.getElementById('modal-title').textContent='Log Max / PR';
+  const all=Object.values(MAXES_CATEGORIES).flat(), allNames=all.map(m=>m.name);
+  document.getElementById('modal-title').textContent='Add a Record';
   document.getElementById('modal-body').innerHTML=`
+    <div class="muscle-filter">${all.map(m=>`<button class="muscle-chip" style="min-height:38px;padding:4px 14px" onclick="pickMax('${escJs(m.name)}','${escJs(m.unit)}')">${esc(m.name)}</button>`).join('')}</div>
     <div class="field"><label>Movement</label>
-      <input id="max-name" list="max-names" placeholder="e.g. Back Squat">
+      <input id="max-name" list="max-names" placeholder="Pick one above or type your own" onchange="const u=${esc(JSON.stringify(Object.fromEntries(all.map(m=>[m.name,m.unit]))))}[this.value];if(u)document.getElementById('max-unit').value=u">
       <datalist id="max-names">${allNames.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
     </div>
     <div class="row">
-      <div class="field"><label>Value</label><input id="max-val" type="number" step="0.5" placeholder="225"></div>
+      <div class="field"><label>Value</label><input id="max-val" type="number" inputmode="decimal" step="any" placeholder="225"></div>
       <div class="field"><label>Unit</label><select id="max-unit"><option>lb</option><option>reps</option><option>min</option><option>mi</option></select></div>
     </div>
     <div class="field"><label>Date</label><input id="max-date" type="date" value="${esc(todayStr())}"></div>
@@ -9105,7 +9109,7 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">➕ Logging maxes manually</div>
         <div class="help-card-body">
-          Use <strong>+ Log Max</strong> for true 1RM tests, race times, or any benchmark outside a regular workout. Tap any max card to see its full history and add a new entry.
+          Only lifts you have a record for are shown. Use <strong>+ Add</strong> for true 1RM tests, race times, or any benchmark outside a regular workout. Tap any max card to see its full history and add a new entry.
         </div>
       </div>
     </div>
@@ -9503,8 +9507,8 @@ const EMPTY_STATES = {
   maxes: `<div class="empty-state">
     <span class="emo">🏆</span>
     <h3>No PRs recorded yet</h3>
-    <p>Hit the + Log Max button to record your current bests, or they'll auto-log when you complete workouts.</p>
-    <button class="btn btn-primary btn-sm" onclick="openLogMax()">Log a Max</button>
+    <p>Your records show up here as you log workouts. You can also add ones you already know.</p>
+    <button class="btn btn-primary btn-sm" onclick="openLogMax()">Add a Record</button>
   </div>`,
   programs: `<div class="empty-state">
     <span class="emo">📋</span>
@@ -11953,7 +11957,7 @@ function renderSettings() {
   const body = document.getElementById('settings-body');
   if (!body) return;
   const wtUnit = alloyGetWeightUnit();
-  const isDark = document.body.classList.contains('dark-mode') || !document.body.classList.contains('light-mode');
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
   body.innerHTML = `
     <div style="max-width:500px;margin:0 auto;display:flex;flex-direction:column;gap:12px">
       <!-- Account -->
@@ -12014,7 +12018,7 @@ function renderSettings() {
             <div style="font-size:14px;font-weight:600;color:var(--text-primary)">Dark Mode</div>
             <div style="font-size:12px;color:var(--text-muted)">Switch between dark and light themes</div>
           </div>
-          <button onclick="toggleDarkMode();setTimeout(renderSettings,50)" style="background:${isDark?'var(--orange)':'var(--border)'};border:none;border-radius:14px;width:52px;height:28px;cursor:pointer;position:relative;transition:background .2s">
+          <button role="switch" aria-label="Dark Mode" aria-checked="${isDark}" onclick="toggleDarkMode();setTimeout(renderSettings,50)" style="background:${isDark?'var(--orange)':'var(--border)'};border:none;border-radius:14px;width:52px;height:28px;cursor:pointer;position:relative;transition:background .2s">
             <div style="position:absolute;top:3px;${isDark?'right:3px':'left:3px'};width:22px;height:22px;border-radius:50%;background:#fff;transition:all .2s"></div>
           </button>
         </div>
