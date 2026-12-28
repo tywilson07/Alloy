@@ -372,9 +372,10 @@ button.set-type-btn.active[onclick*="assisted"]{background:var(--purple);border-
 .wm-set-row{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:8px;transition:all .15s}
 .wm-set-row.active-set{border-color:var(--orange);box-shadow:0 0 0 3px var(--orange-mid)}
 .wm-set-row.done-set{border-color:var(--lime);background:var(--lime-dim)}
-.wm-set-num{font-size:12px;font-weight:800;color:var(--text-muted);width:36px;flex-shrink:0;text-transform:uppercase;letter-spacing:.5px}
-.wm-set-prev{font-size:11px;color:var(--text-muted);font-family:var(--mono);width:60px;flex-shrink:0}
-.wm-input{font-family:var(--mono);font-size:26px;font-weight:700;width:80px;text-align:center;padding:9px 4px;border-radius:var(--radius-sm);border:1.5px solid var(--border-strong);background:var(--surface3);color:var(--text-primary)}
+.wm-set-info{flex:1;min-width:0}
+.wm-set-num{font-size:12px;font-weight:800;color:var(--text-muted);white-space:nowrap;text-transform:uppercase;letter-spacing:.5px}
+.wm-set-prev{font-size:11px;color:var(--text-muted);font-family:var(--mono);line-height:1.25;margin-top:2px;overflow-wrap:anywhere}
+.wm-input{font-family:var(--mono);font-size:clamp(18px,5.4vw,26px);font-weight:700;width:clamp(66px,19vw,80px);text-align:center;padding:9px 4px;border-radius:var(--radius-sm);border:1.5px solid var(--border-strong);background:var(--surface3);color:var(--text-primary)}
 .wm-input:focus{border-color:var(--orange);outline:none;box-shadow:0 0 0 2px var(--orange-mid)}
 .wm-input-label{font-size:9.5px;font-weight:800;color:var(--text-muted);text-align:center;margin-top:2px;text-transform:uppercase;letter-spacing:1px}
 .wm-check-btn{width:46px;height:46px;border-radius:50%;border:2px solid var(--border-strong);background:none;display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;flex-shrink:0;transition:all .15s;margin-left:auto;color:var(--text-muted)}
@@ -3130,7 +3131,8 @@ async function renderDayPanel(ds) {
       ${sectionHtml('Cool Down','🧘','#16A34A','#F0FDF4','#BBF7D0',a.cooldown)}
       ${a.notes?`<div style="font-size:12px;color:var(--gray-500);margin-top:6px;font-style:italic">Coach note: ${esc(a.notes)}</div>`:''}
       <div style="margin-top:8px">
-        <button class="btn btn-sm" style="background:var(--purple);color:#fff" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}')">Log This Workout</button>
+        <button class="btn btn-sm" style="background:var(--purple);color:#fff" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}').then(startIfLoaded)">▶ Start Workout</button>
+        <button class="btn btn-white btn-sm" onclick="openLogFromAssigned('${escJs(a.id)}','${escJs(ds)}','${escJs(a.workout_name)}')">Enter results</button>
         ${currentUser.role==='admin'?`<button class="btn btn-ghost btn-sm" onclick="deleteAssignment('${escJs(a.id)}')" style="margin-left:6px">Delete</button>`:''}
       </div>
     </div>`;
@@ -3167,12 +3169,7 @@ async function renderDayPanel(ds) {
       }
       const doneSets = (ex.sets||[]).filter(s=>s.done&&s.r);
       const allDone = doneSets.length > 0 && doneSets.length === (ex.sets||[]).length;
-      const setStr = doneSets.map(s=>{
-        if(ex.setType==='bodyweight'||s.bw) return `BW${s.w?'+'+s.w+'lb':''}×${s.r}`;
-        if(ex.setType==='assisted'||s.assisted) return `-${s.w}lb×${s.r}`;
-        if(ex.setType==='height'||s.height) return `${s.w}"×${s.r}`;
-        return `${s.w}lb×${s.r}`;
-      }).join(' · ');
+      const setStr = doneSets.map(s=>fmtSet(setKind(ex),s)).join(' · ');
       return `<div style="padding:3px 0">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
           <div style="font-size:12px;font-weight:700;color:var(--text-secondary)">${esc(ex.name)}</div>
@@ -3271,6 +3268,11 @@ async function renderDayPanel(ds) {
           <button class="btn btn-xs btn-ghost" onclick="event.stopPropagation();openCopyPlannedWorkout('${escJs(ds)}','${escJs(planned.name)}')">📋 Copy</button>
         </div>
       </div>
+      <div style="padding:12px 12px 2px">
+        ${ds===todayStr()
+          ? `<button class="btn btn-primary btn-full" style="font-size:15px;padding:13px" onclick="startPlanned('${escJs(ds)}','${escJs(planned.name)}')">▶ Start Workout</button>`
+          : `<button class="btn btn-primary btn-full" style="font-size:15px;padding:13px" onclick="doPlannedToday('${escJs(ds)}','${escJs(planned.name)}','${escJs(planned.overrideId||'')}')">▶ Do This Today</button>`}
+      </div>
       <div style="padding:10px 12px">
         ${sectionExpandable('Warm-Up','🔥','#D97706','rgba(251,191,36,.08)','rgba(251,191,36,.2)',warmup,'warmup')}
         ${sectionExpandable('Main Workout','💪','var(--orange)','rgba(255,92,0,.08)','rgba(255,92,0,.2)',mainExs,'main')}
@@ -3281,9 +3283,9 @@ async function renderDayPanel(ds) {
           <div style="font-size:12.5px;color:var(--text-secondary)">${esc(coachNotes)}</div>
         </div>`:''}
       </div>
-      <div style="padding:0 12px 12px">
-        <button class="btn btn-primary btn-sm" onclick="openLogModal('${escJs(ds)}','${escJs(planned.name)}')">Log This Workout</button>
-      </div>
+      ${ds<=todayStr()?`<div style="padding:0 12px 12px">
+        <button class="btn btn-white btn-sm" onclick="openLogModal('${escJs(ds)}','${escJs(planned.name)}')">${ds===todayStr()?'Already did it? Enter results':'Enter results for this day'}</button>
+      </div>`:''}
     </div>`;
   });
   // Add WOD scores to day panel
@@ -3606,7 +3608,7 @@ async function loadPrevCache() {
     (rows||[]).forEach(session => {
       (session.exercises||[]).forEach(ex => {
         if (!_prevCache[ex.name]) _prevCache[ex.name] = [];
-        _prevCache[ex.name].push({date: session.date, sets: ex.sets||[], cardio: ex.cardio||null});
+        _prevCache[ex.name].push({date: session.date, setType: ex.setType, sets: ex.sets||[], cardio: ex.cardio||null});
       });
     });
   } catch(e) { console.error('Cache load error', e); }
@@ -3629,26 +3631,49 @@ async function loadPrevNotes(dayName) {
 }
 
 // Inches and pounds are never compared: pass isHeight to say which kind to look for.
-function getPrevBest(name, isHeight) {
-  let best = 0;
-  (_prevCache[name] || []).forEach(s => (s.sets||[]).filter(st=>st.done&&st.w&&!!st.height===isHeight).forEach(st => {
-    best = Math.max(best, parseFloat(st.w)||0);
-  }));
-  return best > 0 ? `${best}${isHeight ? 'in' : 'lb'}` : null;
+// How an exercise's sets are measured. Older logs only carry the per-set flags.
+function setKind(ex) {
+  if (ex?.setType) return ex.setType;
+  const s = (ex?.sets||[]).find(x=>x.bw||x.assisted||x.height);
+  return !s ? 'weight' : s.bw ? 'bodyweight' : s.assisted ? 'assisted' : 'height';
+}
+// Pounds, inches and assistance can't be compared. Bodyweight moves count as pounds (added weight),
+// because older logs recorded the same moves as plain weight.
+function kindGroup(kind) { return kind==='height' || kind==='assisted' ? kind : 'weight'; }
+// A set counts once it's checked off with reps. Weight is optional: bodyweight moves have none.
+function countedSets(ex) {
+  return (ex?.sets||[]).filter(s=>s.done && s.r);
+}
+function fmtSet(kind, s) {
+  const w = parseFloat(s.w)||0;
+  if (kind==='bodyweight') return w ? `BW+${w}lb×${s.r}` : `${s.r} reps`;
+  if (kind==='assisted')   return w ? `-${w}lb×${s.r}` : `${s.r} reps`;
+  if (kind==='height')     return w ? `${w}"×${s.r}` : `${s.r} reps`;
+  return w ? `${w}lb×${s.r}` : `${s.r} reps`;
+}
+
+// Best past weight for an exercise, only ever compared with the same kind of set. For assisted
+// moves the best is the LEAST help used. Returns 0 when there's nothing to compare with.
+function getPrevBest(ex) {
+  const kind = setKind(ex);
+  const ws = (_prevCache[ex.name]||[]).filter(s=>kindGroup(setKind(s))===kindGroup(kind))
+    .flatMap(s=>countedSets(s).map(x=>parseFloat(x.w)||0)).filter(w=>w>0);
+  return !ws.length ? 0 : kind==='assisted' ? Math.min(...ws) : Math.max(...ws);
+}
+function prevBestLabel(ex) {
+  const best = getPrevBest(ex), kind = setKind(ex);
+  return !best ? '' : kind==='height' ? `${best}in` : kind==='assisted' ? `${best}lb help` : `${best}lb`;
 }
 
 function getPrevSetResult(name, setIdx) {
-  const sessions = _prevCache[name] || [];
-  for (const s of sessions) {
+  for (const s of (_prevCache[name] || [])) {
     const set = (s.sets||[])[setIdx];
-    if (set && set.done && (set.w || set.bw) && set.r) {
-      return set.bw ? `BW+${set.w||0}×${set.r}` : set.height ? `${set.w}"×${set.r}` : `${set.w}×${set.r}`;
-    }
+    if (set && set.done && set.r) return fmtSet(setKind(s), set).replace('lb','');
   }
   return null;
 }
 
-function getProgressionSuggestion(name, setIdx, targetReps) {
+function getProgressionSuggestion(name, setIdx, targetReps, kind) {
   const sessions = _prevCache[name] || [];
   // If no previous sessions at all, suggest starting point from target range
   if (!sessions.length) {
@@ -3663,10 +3688,10 @@ function getProgressionSuggestion(name, setIdx, targetReps) {
   }
 
   // Find the most recent session that has actual data for this set index
-  let set = null;
+  let set = null, prevKind = null;
   for (const session of sessions) {
     const s = (session.sets||[])[setIdx];
-    if (s && s.r) { set = s; break; } // any set with reps logged counts
+    if (s && s.done && s.r) { set = s; prevKind = setKind(session); break; }
   }
   if (!set) return null;
 
@@ -3702,11 +3727,12 @@ function getProgressionSuggestion(name, setIdx, targetReps) {
   // Deadlift, etc.) tolerate faster load increases than smaller upper-body lifts,
   // so they get a bigger jump when it's time to progress.
   // A box goes up in inches, where 5 more would be a big and risky jump.
-  const weightIncrement = set.height ? 2 : /squat|deadlift/i.test(name) ? 10 : 5;
+  // With assisted moves, progress means less help.
+  const weightIncrement = kind==='assisted' ? -5 : kind==='height' ? 2 : /squat|deadlift/i.test(name) ? 10 : 5;
 
   if (hitTop) {
     // Ready to increase weight
-    suggestedW = prevW > 0 ? prevW + weightIncrement : prevW;
+    suggestedW = prevW > 0 ? Math.max(0, prevW + weightIncrement) : prevW;
     suggestedR = targetLower > 0 ? targetLower : prevR; // reset to bottom of range
   } else if (targetUpper > 0 && targetLower > 0 && prevR >= targetLower) {
     // Within range — nudge toward top (suggest 2 more reps, capped at targetUpper)
@@ -3722,12 +3748,41 @@ function getProgressionSuggestion(name, setIdx, targetReps) {
     suggestedR = prevR;
   }
 
+  const sameKind = kindGroup(prevKind) === kindGroup(kind);
   return {
-    w: suggestedW,
+    w: sameKind ? suggestedW : 0,
+    usedZero: sameKind && kind !== 'bodyweight' && prevW === 0 && String(set.w) === '0',
     r: suggestedR,
     bw: set.bw || false,
-    isIncrease: suggestedW > prevW
+    isIncrease: sameKind && suggestedW > prevW
   };
+}
+
+// The grey numbers shown in a set's empty boxes. Checking the set off accepts them, so what is
+// shown and what gets saved must both come from here.
+function setHints(ex, si) {
+  const sug = getProgressionSuggestion(ex.name, si, ex.targetReps, setKind(ex)) || {};
+  const r = sug.r || parseInt(ex.targetReps) || 0;
+  return { w: sug.w > 0 ? String(sug.w) : sug.usedZero ? '0' : '', r: r > 0 ? String(r) : '', up: !!sug.isIncrease };
+}
+
+// Check a set off (or undo it). Empty boxes take the grey numbers; if there's nothing to take, say
+// what's missing instead of turning green and saving nothing. Returns the missing field, or ''.
+function checkOffSet(ex, si) {
+  const s = ex?.sets?.[si]; if (!s) return '';
+  if (s.done) { s.done = false; saveDraft(); return ''; }
+  const hint = setHints(ex, si), kind = setKind(ex);
+  const w = s.w || hint.w, r = s.r || hint.r;
+  if (!w && kind !== 'bodyweight') {
+    toast(kind==='height' ? 'Add the box height first' : kind==='assisted' ? 'Add how much help you used first' : 'Add the weight first (0 if none)');
+    return 'w';
+  }
+  if (!r) { toast('Add your reps first'); return 'r'; }
+  Object.assign(s, {w, r, done:true});
+  // Carry this set's numbers into the empty sets after it
+  ex.sets.slice(si+1).forEach(n => { if (!n.done && !n.w && !n.r) { n.w = w; n.r = r; } });
+  saveDraft();
+  return '';
 }
 
 // ── Planned/programmed exercise → log-modal exercise ─────────────────────
@@ -3961,7 +4016,6 @@ function renderLogModal(existing) {
         style="resize:vertical;min-height:80px" oninput="_savedNote=this.value">${esc(_savedNote || existing?.notes || '')}</textarea>
     </div>`;
   document.getElementById('modal-footer').innerHTML=`
-    <button class="btn btn-ghost" onclick="clearDraft();closeModal()">Cancel</button>
     ${_logId?'':`<button class="btn btn-ghost btn-sm" onclick="copyLastWorkout()" title="Copy weights/reps from last time">📋 Last</button>`}
     <button class="btn btn-white" onclick="startWorkoutMode()" title="Full-screen workout view">⚡ Start</button>
     <button class="btn btn-primary" onclick="saveLog()">Save Workout</button>`;
@@ -3996,8 +4050,8 @@ function buildExBlock(ex,ei){
   const totalSets = ex.type==='strength'?(ex.sets||[]).length:1;
   const isCarryEx = ex.type==='carry';
   const allDone = doneSets===totalSets&&totalSets>0;
-  const prevBest = ex.type==='strength'?getPrevBest(ex.name, ex.setType==='height'):null;
-  const prevHint = prevBest?`<span style="font-size:10.5px;color:var(--lime);margin-left:6px;font-family:var(--mono)">↑ ${esc(prevBest)}</span>`:'';
+  const prevBest = ex.type==='strength'?prevBestLabel(ex):'';
+  const prevHint = prevBest?`<span style="font-size:10.5px;color:var(--lime);margin-left:6px;font-family:var(--mono)">Best ${esc(prevBest)}</span>`:'';
   const subLabel = isSimple?(allDone?'Done':'Tap to check off')
     : ex.type==='cardio'?'Cardio'
     : doneSets+'/'+totalSets+' sets';
@@ -4084,11 +4138,9 @@ function buildStrengthInner(ex,ei){
   const colHeader = isBW ? 'BW +lb' : isAssisted ? 'Assist lb' : isHeight ? 'Height (in)' : 'Weight';
   const rows=(ex.sets||[]).map((s,si)=>{
     const prev=getPrevSetResult(ex.name,si);
-    const suggestion = (!s.w && !s.r) ? getProgressionSuggestion(ex.name, si, ex.targetReps) : null;
-    const wPlaceholder = suggestion && suggestion.w > 0
-      ? `${suggestion.w}${suggestion.isIncrease?' ↑':''}`
-      : (suggestion?.bw ? 'BW' : isBW ? 'BW' : isHeight ? '24' : 'lb');
-    const rPlaceholder = suggestion && suggestion.r > 0 ? `${suggestion.r}` : 'reps';
+    const hint = setHints(ex, si);
+    const wPlaceholder = hint.w ? hint.w+(hint.up?' ↑':'') : isBW ? 'BW' : isHeight ? 'in' : 'lb';
+    const rPlaceholder = hint.r || 'reps';
     let weightCell;
     if (isBW) {
       weightCell = `<td>
@@ -4104,7 +4156,7 @@ function buildStrengthInner(ex,ei){
       weightCell = `<td>
         <div style="display:flex;align-items:center;gap:2px">
           <span style="font-size:10px;color:var(--purple);font-weight:700">−</span>
-          <input class="set-row-input" type="number" placeholder="lb" value="${esc(s.w||'')}"
+          <input class="set-row-input" type="number" placeholder="${esc(wPlaceholder)}" value="${esc(s.w||'')}"
             oninput="syncSet(${esc(ei)},${esc(si)},'w',this.value)" onfocus="this.select()"
             onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('tr').querySelector('input:nth-of-type(2)')?.focus()}"
             min="0" step="5" inputmode="numeric" style="width:52px;border-color:var(--purple)" title="Assistance weight (counterbalance)">
@@ -4292,26 +4344,9 @@ function toggleSet(ei,si){
       const r=Math.floor(idx/2),f=idx%2===0?'w':'r';
       if(_logExercises[ei]?.sets?.[r]) _logExercises[ei].sets[r][f]=inp.value;
     });
-    
   }
-  if(_logExercises[ei]?.sets?.[si]) {
-    _logExercises[ei].sets[si].done=!_logExercises[ei].sets[si].done;
-    saveDraft();
-    // Auto-fill subsequent empty sets with this set's weight and reps
-    if (_logExercises[ei].sets[si].done) {
-      const w = _logExercises[ei].sets[si].w;
-      const r = _logExercises[ei].sets[si].r;
-      if (w || r) {
-        for (let j = si+1; j < _logExercises[ei].sets.length; j++) {
-          const next = _logExercises[ei].sets[j];
-          if (!next.done && !next.w && !next.r) {
-            next.w = w;
-            next.r = r;
-          }
-        }
-      }
-    }
-  }
+  const missing = checkOffSet(_logExercises[ei], si);
+  if (missing) { block?.querySelectorAll('.set-row-input')[si*2+(missing==='r'?1:0)]?.focus(); return; }
   if(block) block.outerHTML=buildExBlock(_logExercises[ei],ei);
 }
 function addSet(ei){
@@ -4385,18 +4420,26 @@ async function saveLog(){
   const summaryParts=[];
   _logExercises.forEach(ex=>{
     if(ex.type==='strength'){
-      const done=(ex.sets||[]).filter(s=>s.done&&s.w&&s.r);
+      const done=countedSets(ex), kind=setKind(ex);
       totalSets += done.length;
-      const isHeightEx = ex.setType==='height';
-      if (!isHeightEx) done.forEach(s=>{ totalVol += parseFloat(s.w)*parseInt(s.r); }); // box height isn't a weight — keep it out of total volume
+      // A box height or an assistance weight isn't weight lifted, so neither counts as volume
+      if (kind!=='height' && kind!=='assisted') done.forEach(s=>{ totalVol += (parseFloat(s.w)||0)*(parseInt(s.r)||0); });
       if(done.length){
-        const maxW=Math.max(...done.map(s=>parseFloat(s.w)));
-        const unit = isHeightEx ? 'in' : 'lb';
-        summaryParts.push(`${ex.name}: ${done.length}×${maxW}${unit}`);
-        // Check if this is a PR
-        const prevBest = parseFloat(getPrevBest(ex.name, ex.setType==='height'))||0;
-        if(maxW > prevBest){ newPRs.push(`${ex.name}: ${maxW}${unit}`); }
-        autoSavePR(ex.name,maxW,unit);
+        const ws=done.map(s=>parseFloat(s.w)||0), maxW=Math.max(...ws);
+        const unit = kind==='height' ? 'in' : 'lb';
+        const prevBest = getPrevBest(ex);
+        if(kind==='assisted'){
+          // Progress here is needing less help, so more assistance is never a record
+          const least=Math.min(...ws);
+          summaryParts.push(`${ex.name}: ${done.length} sets, ${least}lb help`);
+          if(prevBest && least < prevBest) newPRs.push(`${ex.name}: ${least}lb help, down from ${prevBest}lb`);
+        } else if(!maxW){
+          summaryParts.push(`${ex.name}: ${done.length}×${Math.max(...done.map(s=>parseInt(s.r)||0))} reps`);
+        } else {
+          summaryParts.push(`${ex.name}: ${done.length}×${maxW}${unit}`);
+          if(maxW > prevBest){ newPRs.push(`${ex.name}: ${maxW}${unit}`); }
+          autoSavePR(ex.name,maxW,unit);
+        }
       }
     } else if(ex.type==='cardio'&&ex.cardio?.dist){
       totalDist += parseFloat(ex.cardio.dist)||0;
@@ -4422,6 +4465,7 @@ async function saveLog(){
     } else {
       const saved = await db('workouts','POST',payload);
       _lastSavedWorkoutId = saved?.[0]?.id || null;
+      clearDraft();
       logEstimatedMaxes(_logExercises, _logDate);
       // Save any new exercise names to the shared library
       _logExercises.filter(ex=>ex.type!=='simple'&&ex.name).forEach(ex=>saveExToLibrary(ex.name));
@@ -4431,6 +4475,21 @@ async function saveLog(){
       showCompletionScreen({dayName, totalSets, totalVol, totalDist, newPRs, notes});
     }
   } catch(e){toast('Save failed — try again');console.error(e);}
+}
+
+// Open a planned workout straight into the full-screen view
+async function startPlanned(ds, name) {
+  await openLogModal(ds, name);
+  startIfLoaded();
+}
+function startIfLoaded() {
+  // Not if they closed the window while it was loading
+  if (_logExercises.length && document.getElementById('modal').style.display==='flex') startWorkoutMode();
+}
+async function doPlannedToday(fromDate, name, overrideId) {
+  const today = todayStr();
+  if ((_calWorkouts[today]||[]).some(w=>w.day_name===name)) { toast(`You already logged ${name} today`); return; }
+  if (await confirmMovePlannedWorkout(fromDate, today, name, overrideId)) await startPlanned(today, name);
 }
 
 async function openMovePlannedWorkout(fromDate, workoutName, existingOverrideId) {
@@ -4495,6 +4554,7 @@ async function confirmMovePlannedWorkout(fromDate, toDate, workoutName, existing
     selectedDate=toDate;
     await renderCalendar();
     toast(`${workoutName} moved to ${new Date(toDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})} ✓`);
+    return true;
   }catch(e){toast('Move failed — try again');console.error(e);}
 }
 
@@ -6494,13 +6554,13 @@ async function renderCoachCharts(athleteId) {
   try {
     const rows = await db('workouts','GET',null,
       `?user_id=eq.${athleteId}&select=date,exercises&order=date.asc&limit=200`);
-    const {pts, isHeight} = exerciseTrend(rows, exName);
+    const {pts, volLabel, maxLabel} = exerciseTrend(rows, exName);
     if(empty) empty.style.display = pts.length?'none':'block';
     if(!pts.length){if(volWrap)volWrap.style.display='none';if(wtWrap)wtWrap.style.display='none';return;}
     if(volWrap)volWrap.style.display='';
     if(wtWrap)wtWrap.style.display='';
-    document.getElementById('coach-chart-vol-label').textContent = isHeight ? 'Total reps over time' : 'Volume over time';
-    document.getElementById('coach-chart-wt-label').textContent = isHeight ? 'Max box height over time (inches)' : 'Max weight over time';
+    document.getElementById('coach-chart-vol-label').textContent = volLabel;
+    document.getElementById('coach-chart-wt-label').textContent = maxLabel;
     if(_coachVolChart)_coachVolChart.destroy();
     _coachVolChart=new Chart(document.getElementById('coach-chart-vol').getContext('2d'),{
       type:'bar',
@@ -6760,6 +6820,8 @@ function renderWorkoutMode() {
     return `<button class="${esc(cls)}" style="${esc(st)}" onclick="_wmCurrentIdx=${esc(i)};renderWorkoutMode()">${esc(item.isWrapUp?'🏆':item.label)}</button>`;
   }).join('');
 
+  document.querySelector('#wm-ex-nav .active')?.scrollIntoView({inline:'center',block:'nearest'});
+
   const cur=navItems[_wmCurrentIdx];
   if(!cur) return;
 
@@ -6778,20 +6840,18 @@ function renderWorkoutMode() {
 
   // ── Render main body ──
   if(cur.isWrapUp){
-    // Final screen: overall notes + feedback
-    const logNotes = document.getElementById('log-notes')?.value||'';
-    const selectedFb = _selectedFeedback;
-    const FB = [{r:'easy',icon:'😴',label:'Easy'},{r:'good',icon:'💪',label:'Good'},{r:'hard',icon:'🔥',label:'Hard'},{r:'too_much',icon:'💀',label:'Too Much'}];
+    // Final screen: what's left, plus the workout note. How it felt is asked once, after saving.
+    const logNotes = document.getElementById('log-notes')?.value||_savedNote||'';
+    const left = navItems.map((n,i)=>({...n,i})).filter(n=>!n.isWrapUp && !n.done);
     document.getElementById('wm-body').innerHTML=`
       <div style="text-align:center;margin-bottom:20px">
-        <div class="wm-ex-name" style="margin-bottom:4px">Wrap Up</div>
-        <div class="wm-ex-meta">How did the workout go?</div>
+        <div class="wm-ex-name" style="margin-bottom:4px">${left.length?'Almost there':'All done!'}</div>
+        <div class="wm-ex-meta">${left.length?'Not finished yet. Tap one to go back, or save as is':'Save it to finish up'}</div>
       </div>
-      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin-bottom:8px">How did it feel?</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
-        ${FB.map(f=>`<button class="feedback-btn ${selectedFb===f.r?'selected':''}" data-rating="${esc(f.r)}" onclick="wmSelectFeedback('${escJs(f.r)}')">${esc(f.icon)} ${esc(f.label)}</button>`).join('')}
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+        ${left.map(n=>`<button class="btn btn-white btn-full" style="justify-content:space-between" onclick="_wmCurrentIdx=${n.i};renderWorkoutMode()"><span>${esc(n.label)}</span><span>›</span></button>`).join('')}
       </div>
-      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin-bottom:6px">Overall Notes</div>
+      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin-bottom:6px">Workout Notes</div>
       <textarea id="wm-overall-notes" rows="3" placeholder="Any comments for your coach or future self..."
         style="font-size:13px;resize:none;width:100%;margin-bottom:4px"
         oninput="syncWMOverallNotes(this.value)">${esc(logNotes)}</textarea>`;
@@ -6829,14 +6889,6 @@ function renderWorkoutMode() {
   }
 }
 
-function wmSelectFeedback(rating) {
-  _selectedFeedback = rating;
-  // Update button styles
-  document.querySelectorAll('#wm-body .feedback-btn').forEach(btn => {
-    btn.classList.toggle('selected', btn.dataset.rating === rating);
-  });
-}
-
 function syncWMOverallNotes(val) {
   _savedNote = val;
   const logNotes = document.getElementById('log-notes');
@@ -6849,7 +6901,7 @@ function wmToggleSection(section){
   const secExs=_logExercises.filter(e=>e.section===section);
   const allDone=secExs.every(e=>e.done);
   secExs.forEach(e=>{e.done=!allDone;});
-  renderWorkoutMode();
+  saveDraft(); renderWorkoutMode();
 }
 
 function buildWMSimple(ex,ei){
@@ -6868,7 +6920,7 @@ function buildWMSimple(ex,ei){
 function wmToggleSimple(ei){
   const ex=_logExercises[ei]; if(!ex) return;
   ex.done=!ex.done;
-  renderWorkoutMode();
+  saveDraft(); renderWorkoutMode();
 }
 
 const FORM_CUES = {
@@ -6997,8 +7049,8 @@ function getFormCues(exerciseName) {
 
 function buildWMStrength(ex,ei){
   const sm={warmup:{label:'Warm-Up',color:'#D97706'},main:{label:'Main Workout',color:'#FF5C00'},cooldown:{label:'Cool Down',color:'#AAFF00'}}[ex.section||'main']||{label:'Main Workout',color:'#FF5C00'};
-  const prevBest=getPrevBest(ex.name, ex.setType==='height');
-  const isHeight=ex.setType==='height';
+  const prevBest=prevBestLabel(ex);
+  const kind=setKind(ex), isHeight=kind==='height', isBW=kind==='bodyweight';
   const targetHint = ex.targetSets && ex.targetReps
     ? `<span style="font-size:10.5px;color:var(--orange);margin-left:6px;font-family:var(--mono)">Target: ${esc(ex.targetSets)}×${esc(ex.targetReps)}</span>`
     : '';
@@ -7021,26 +7073,22 @@ function buildWMStrength(ex,ei){
     </details>`;
   const rows=(ex.sets||[]).map((s,si)=>{
     const prev=getPrevSetResult(ex.name,si);
-    const suggestion = (!s.w && !s.r) ? getProgressionSuggestion(ex.name, si, ex.targetReps) : null;
-    const wPh = suggestion
-      ? (suggestion.bw
-          ? (suggestion.w ? `+${suggestion.w}` : 'BW')
-          : suggestion.w > 0
-            ? `${suggestion.w}${suggestion.isIncrease?' ↑':''}`
-            : isHeight ? '24' : 'lb')
-      : isHeight ? '24' : 'lb';
-    const rPh = suggestion && suggestion.r > 0 ? `${suggestion.r}` : 'reps';
+    const hint = setHints(ex, si);
+    const wPh = hint.w ? hint.w : isBW ? 'BW' : isHeight ? 'in' : 'lb';
+    const rPh = hint.r || 'reps';
     const isActive=!s.done&&(si===0||(ex.sets[si-1]?.done));
     return `<div class="wm-set-row ${isActive?'active-set':''} ${s.done?'done-set':''}" id="wm-set-${esc(si)}">
-      <div class="wm-set-num">Set ${esc(si+1)}</div>
-      <div class="wm-set-prev">${esc(prev||'—')}</div>
+      <div class="wm-set-info">
+        <div class="wm-set-num">Set ${esc(si+1)}</div>
+        ${prev?`<div class="wm-set-prev">Last<br>${esc(prev)}</div>`:''}
+      </div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:2px">
         <input class="wm-input" type="number" placeholder="${esc(wPh)}" value="${esc(s.w||'')}"
           oninput="wmSyncSet(${esc(ei)},${esc(si)},'w',this.value)"
           onfocus="this.select()"
           onkeydown="if(event.key==='Enter'||event.key==='Next'){event.preventDefault();this.closest('.wm-set-row').querySelectorAll('.wm-input')[1]?.focus()}"
           step="${isHeight?1:2.5}" min="0" inputmode="numeric">
-        <div class="wm-input-label">${isHeight?'Height (in)':'Weight'}</div>
+        <div class="wm-input-label">${isHeight?'Inches':isBW?'Added lb':kind==='assisted'?'Help (lb)':'Weight'}</div>
       </div>
       <div style="color:var(--text-muted);font-size:18px;font-weight:300">×</div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:2px">
@@ -7138,21 +7186,13 @@ function syncWMNotes(val) {
 }
 function wmSyncSet(ei,si,field,val){if(_logExercises[ei]?.sets?.[si])_logExercises[ei].sets[si][field]=val;}
 function wmToggleSet(ei,si){
-  const row=document.getElementById(`wm-set-${si}`);
-  if(row){const inps=row.querySelectorAll('.wm-input');if(inps[0])_logExercises[ei].sets[si].w=inps[0].value;if(inps[1])_logExercises[ei].sets[si].r=inps[1].value;}
-  const s=_logExercises[ei]?.sets?.[si]; if(!s) return;
-  s.done=!s.done;
-  // Auto-fill subsequent empty sets with this set's weight and reps
-  if (s.done && (s.w || s.r)) {
-    for (let j = si+1; j < _logExercises[ei].sets.length; j++) {
-      const next = _logExercises[ei].sets[j];
-      if (!next.done && !next.w && !next.r) {
-        next.w = s.w;
-        next.r = s.r;
-      }
-    }
-  }
+  const ex=_logExercises[ei]; if(!ex?.sets?.[si]) return;
+  const inps=document.getElementById(`wm-set-${si}`)?.querySelectorAll('.wm-input')||[];
+  if(inps[0])ex.sets[si].w=inps[0].value;
+  if(inps[1])ex.sets[si].r=inps[1].value;
+  const missing=checkOffSet(ex,si);
   renderWorkoutMode();
+  if(missing) document.getElementById(`wm-set-${si}`)?.querySelectorAll('.wm-input')[missing==='r'?1:0]?.focus();
 }
 
 // ── SWIPE TO DONE on set rows ──
@@ -8079,8 +8119,8 @@ async function renderHistory() {
     body.innerHTML = items.map(w => {
       const totalSets = (w.exercises||[]).reduce((n,ex)=>n+((ex.sets||[]).filter(s=>s.done).length),0);
       const totalVol  = (w.exercises||[]).reduce((n,ex)=>{
-        if (ex.setType==='height') return n; // box height isn't a weight — keep it out of total volume
-        return n + (ex.sets||[]).filter(s=>s.done&&s.w&&s.r).reduce((v,s)=>v+parseFloat(s.w)*parseInt(s.r),0);
+        if (['height','assisted'].includes(setKind(ex))) return n; // not weight lifted
+        return n + countedSets(ex).reduce((v,s)=>v+(parseFloat(s.w)||0)*(parseInt(s.r)||0),0);
       },0);
       const cardioEx = (w.exercises||[]).filter(e=>e.type==='cardio'&&e.cardio?.dist);
       const exp = _histExpanded[w.id];
@@ -8089,19 +8129,20 @@ async function renderHistory() {
           const p=[ex.cardio.dist?ex.cardio.dist+'mi':'',ex.cardio.pace?ex.cardio.pace+'/mi':'',ex.cardio.dur?ex.cardio.dur+'min':''].filter(Boolean);
           return `<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:var(--gray-600)">🏃 ${esc(ex.name)}</div><div style="font-size:12px;font-family:var(--mono);color:var(--gray-500)">${esc(p.join(' · '))}</div></div>`;
         }
-        const done=(ex.sets||[]).filter(s=>s.done&&s.w&&s.r);
-        if(!done.length) return `<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:700;color:var(--gray-600)">${esc(ex.name)}</div><div style="font-size:11.5px;color:var(--gray-400)">No sets</div></div>`;
-        const unit = ex.setType==='height' ? '"' : 'lb';
+        const c=ex.carry||{}, done=countedSets(ex);
+        const detail = ex.type==='simple' ? (ex.done?'✓ Done':'Not checked off')
+          : ex.type==='carry' ? [c.sets?`${c.sets} sets`:'',c.weight?`${c.weight}lb`:'',c.dist?`${c.dist}${c.unit||'ft'}`:''].filter(Boolean).join(' · ')||'Not logged'
+          : done.length ? done.map(s=>fmtSet(setKind(ex),s)).join(' · ') : 'Not logged';
         return `<div style="margin-bottom:6px">
           <div style="font-size:12px;font-weight:700;color:var(--gray-600)">${esc(ex.name)}</div>
-          <div style="font-size:11.5px;font-family:var(--mono);color:var(--gray-700)">${esc(done.map(s=>`${s.w}${unit}×${s.r}`).join(' · '))}</div>
+          <div style="font-size:11.5px;font-family:var(--mono);color:var(--gray-700)">${esc(detail)}</div>
         </div>`;
       }).join('') : '';
       return `<div class="hist-item ${exp?'open':''}" onclick="toggleHistExpand('${escJs(w.id)}')">
         <div class="hist-date">${esc(new Date(w.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}))}</div>
         <div class="hist-name">${esc(w.day_name||'Workout')}</div>
         <div class="hist-stats">
-          ${totalSets?`<div class="hist-stat"><strong>${esc(totalSets)}</strong> sets</div>`:''}
+          ${totalSets?`<div class="hist-stat"><strong>${esc(totalSets)}</strong> ${totalSets===1?'set':'sets'}</div>`:''}
           ${totalVol?`<div class="hist-stat"><strong>${Math.round(totalVol).toLocaleString()}</strong> lb vol</div>`:''}
           ${cardioEx.map(c=>`<div class="hist-stat"><strong>${esc(c.cardio.dist)}</strong> mi</div>`).join('')}
         </div>
@@ -8132,23 +8173,32 @@ const CHART_OPTS = {
   }
 };
 
-// Chart points for one exercise. A box height isn't a weight, so height × reps means
-// nothing: those exercises chart total reps instead of volume.
+// Chart points and titles for one exercise. Volume and max weight only mean something for weight
+// lifted, so box heights, assisted and bodyweight moves get charts that fit them.
 function exerciseTrend(rows, exName) {
-  const found = [];
+  const all = [];
   (rows||[]).forEach(w=>{
     const ex=(w.exercises||[]).find(e=>e.name===exName&&e.type==='strength');
-    const done=(ex?.sets||[]).filter(s=>s.done&&s.w&&s.r);
-    if(done.length) found.push({date:w.date.slice(5), done, height:ex.setType==='height'});
+    const done=countedSets(ex);
+    if(done.length) all.push({date:w.date.slice(5), done, kind:kindGroup(setKind(ex))});
   });
-  const isHeight = !!found.length && found[found.length-1].height;
-  // Inches and pounds can't share a chart, so keep only the kind logged most recently.
-  const pts = found.filter(f=>f.height===isHeight).map(({date,done})=>({
-    date,
-    vol: done.reduce((n,s)=>n+(isHeight?1:parseFloat(s.w))*parseInt(s.r),0),
-    maxW: Math.max(...done.map(s=>parseFloat(s.w)))
-  }));
-  return {pts, isHeight};
+  // Different kinds can't share a chart, so keep the one logged most recently
+  const kind = all[all.length-1]?.kind, found = all.filter(f=>f.kind===kind);
+  const num = v => parseFloat(v)||0;
+  const noWeight = found.every(f=>f.done.every(s=>!num(s.w)));
+  const reps = kind==='height' || kind==='assisted' || noWeight;
+  const pts = found.map(({date,done})=>{
+    const ws = done.map(s=>num(s.w));
+    return {
+      date,
+      vol: done.reduce((n,s)=>n+(reps?1:num(s.w))*num(s.r),0),
+      maxW: noWeight ? Math.max(...done.map(s=>num(s.r))) : kind==='assisted' ? Math.min(...ws) : Math.max(...ws)
+    };
+  });
+  return {pts,
+    volLabel: reps ? 'Total reps over time' : 'Volume over time (sets × weight)',
+    maxLabel: noWeight ? 'Most reps in a set' : kind==='height' ? 'Max box height over time (inches)'
+      : kind==='assisted' ? 'Help used over time (lb, lower is better)' : 'Max weight over time'};
 }
 
 async function renderProgressView() {
@@ -8177,7 +8227,7 @@ async function renderProgressCharts() {
   try {
     const rows = await db('workouts','GET',null,
       `?user_id=eq.${currentUser.id}&select=date,exercises&order=date.asc&limit=200`);
-    const {pts: dataPoints, isHeight} = exerciseTrend(rows, exName);
+    const {pts: dataPoints, volLabel, maxLabel} = exerciseTrend(rows, exName);
     // Volume chart
     const vWrap=document.getElementById('chart-volume-wrap');
     const wWrap=document.getElementById('chart-weight-wrap');
@@ -8185,8 +8235,8 @@ async function renderProgressCharts() {
     if(dataPoints.length===0){vWrap.style.display='none';wWrap.style.display='none';empty.style.display='block';return;}
     empty.style.display='none';
     vWrap.style.display=''; wWrap.style.display='';
-    document.getElementById('chart-volume-label').textContent = isHeight ? 'Total reps over time' : 'Volume over time (sets × weight)';
-    document.getElementById('chart-weight-label').textContent = isHeight ? 'Max box height over time (inches)' : 'Max weight over time';
+    document.getElementById('chart-volume-label').textContent = volLabel;
+    document.getElementById('chart-weight-label').textContent = maxLabel;
     if(_volumeChart) _volumeChart.destroy();
     _volumeChart = new Chart(document.getElementById('chart-volume').getContext('2d'),{
       type:'bar',
@@ -8310,8 +8360,8 @@ function renderHelp() {
           <div style="margin-top:10px;display:flex;flex-direction:column;gap:0">
             <div class="help-step"><div class="help-step-num">1</div><div class="help-step-text"><strong>Go to Programs</strong> and tap a program card to activate it. Your calendar immediately shows workout names on the correct days.</div></div>
             <div class="help-step"><div class="help-step-num">2</div><div class="help-step-text"><strong>Tap any day on the Calendar</strong> to open the day panel. You'll see the planned workout for that day.</div></div>
-            <div class="help-step"><div class="help-step-num">3</div><div class="help-step-text"><strong>Tap "Log This Workout"</strong> to open the logging screen and record your sets, weights, and reps.</div></div>
-            <div class="help-step"><div class="help-step-num">4</div><div class="help-step-text"><strong>Hit "Save Workout"</strong> — rate how it felt, then see your completion summary and any new PRs.</div></div>
+            <div class="help-step"><div class="help-step-num">3</div><div class="help-step-text"><strong>Tap "▶ Start Workout"</strong> and check off each set as you go. The grey numbers are suggestions: tap ✓ to use them, or type your own first.</div></div>
+            <div class="help-step"><div class="help-step-num">4</div><div class="help-step-text"><strong>Hit "Save Workout"</strong> — then tap how it felt and see any new PRs.</div></div>
             <div class="help-step"><div class="help-step-num">5</div><div class="help-step-text"><strong>Check Progress</strong> in the Progress tab — charts build automatically from your logged workouts.</div></div>
           </div>
         </div>
@@ -8488,7 +8538,7 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">⚡ How to enter workout mode</div>
         <div class="help-card-body">
-          After opening a workout to log it, tap <span class="help-badge help-badge-gray">⚡ Start</span> at the bottom of the modal. This launches the full-screen workout interface built for actual gym use.
+          Tap <span class="help-badge help-badge-gray">▶ Start Workout</span> at the top of the day. Training on a different day than planned? Open that day and tap <span class="help-badge help-badge-gray">▶ Do This Today</span>. This launches the full-screen workout interface built for actual gym use.
           <div class="help-tip"><span>💡</span><div>Data you've already entered carries over into workout mode — and back again if you exit. Switch between them freely.</div></div>
         </div>
       </div>
@@ -8741,7 +8791,7 @@ function renderHelp() {
       <div class="help-card">
         <div class="help-card-title">📤 Coach-assigned workouts</div>
         <div class="help-card-body">
-          When your coach assigns a workout, it appears as a <span class="help-badge help-badge-purple">📤 purple dot</span> on your calendar. Tap the day to see the full workout — warm-up, exercises, cool-down, and coach notes. Tap <strong>"Log This Workout"</strong> to log it.
+          When your coach assigns a workout, it appears as a <span class="help-badge help-badge-purple">📤 purple dot</span> on your calendar. Tap the day to see the full workout — warm-up, exercises, cool-down, and coach notes. Tap <strong>"▶ Start Workout"</strong> to do it.
           <div class="help-tip"><span>💡</span><div>Your coach can see your history and PRs but cannot modify or delete anything you log yourself.</div></div>
         </div>
       </div>
@@ -8856,18 +8906,12 @@ function showCompletionScreen({dayName, totalSets, totalVol, totalDist, newPRs, 
   // 🎉 Launch confetti!
   setTimeout(launchConfetti, 200);
 
-  // Pre-populate feedback from workout mode if already entered
-  if (_selectedFeedback) {
-    document.querySelectorAll('#comp-feedback .feedback-btn').forEach(btn => {
-      btn.classList.toggle('selected', btn.dataset.rating === _selectedFeedback);
-    });
-  }
-  const wmNote = document.getElementById('wm-overall-notes')?.value?.trim()||
-                  document.getElementById('log-notes')?.value?.trim()||'';
+  // Start clean, so the last workout's answers don't carry over. A note already written during the
+  // workout is reused rather than asked for again.
+  _selectedFeedback = null;
+  document.querySelectorAll('#comp-feedback .feedback-btn').forEach(btn=>btn.classList.remove('selected'));
   const compNote = document.getElementById('comp-feedback-note');
-  if (compNote && wmNote && !compNote.value) {
-    compNote.value = wmNote;
-  }
+  if (compNote) { compNote.value = notes||''; compNote.style.display = notes ? 'none' : ''; }
 
   const stats = [];
   if (totalSets > 0) stats.push({val:totalSets, label:'Sets Done'});
@@ -9584,6 +9628,8 @@ function selectFeedback(rating) {
   document.querySelectorAll('.feedback-btn').forEach(btn => {
     btn.classList.toggle('selected', btn.dataset.rating === rating);
   });
+  // Saved on the tap, so closing the app here doesn't lose it
+  if (_lastSavedWorkoutId) db('workouts','PATCH',{feedback_rating:rating},`?id=eq.${_lastSavedWorkoutId}`).catch(e=>console.error('Rating save failed',e));
 }
 
 async function saveCompletionFeedback() {
@@ -9967,7 +10013,7 @@ async function renderAthleteDayPanel(ds) {
     const mainExs = (w.exercises||[]).filter(ex=>ex.section==='main'||!ex.section);
     const exList = mainExs.map(ex => {
       const done=(ex.sets||[]).filter(s=>s.done&&s.r);
-      const setStr=done.map(s=>`${s.w||'BW'}×${s.r}`).join(' · ');
+      const setStr=done.map(s=>fmtSet(setKind(ex),s)).join(' · ');
       return `<div style="font-size:11.5px;padding:2px 0;border-top:1px solid var(--border);display:flex;justify-content:space-between">
         <span style="color:var(--text-secondary)">${esc(ex.name)}</span>
         <span style="font-family:var(--mono);color:var(--text-muted)">${esc(setStr||'—')}</span>
@@ -11508,12 +11554,12 @@ const TOUR_STEPS = [
   },
   {
     title: 'Log a Workout',
-    desc: 'Tap a planned workout card, then hit "Log This Workout" to start. Or tap + Log to create one from scratch.',
+    desc: 'Tap a planned workout card, then hit "▶ Start Workout". Or tap + Log to create one from scratch.',
     target: '#cal-log-btn',
   },
   {
     title: 'Workout Mode ⚡',
-    desc: 'Once you open a workout, tap ⚡ Start for full-screen gym mode. Your screen stays on — no more unlocking between sets.',
+    desc: '▶ Start Workout opens full-screen gym mode. Your screen stays on — no more unlocking between sets.',
     target: null,
     animation: true,
   },
