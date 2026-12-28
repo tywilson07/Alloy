@@ -3902,7 +3902,7 @@ function renderLogModal(existing) {
           <div class="ex-log-status ${warmupDone?'done':''}">${warmupDone?'✓':''}</div>
           <div style="flex:1">
             <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:#FFB800;margin-bottom:5px">🔥 Warm-Up</div>
-            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8">${warmupExs.map(e=>e.name).map(esc).join('<br>')}</div>
+            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8">${warmupExs.map(e=>esc(e.name||'')).join('<br>')}</div>
           </div>
         </div>
         <button class="set-done-btn ${warmupDone?'done':''}" onclick="toggleSectionDone('warmup')"
@@ -3924,7 +3924,7 @@ function renderLogModal(existing) {
           <div class="ex-log-status ${cooldownDone?'done':''}">${cooldownDone?'✓':''}</div>
           <div style="flex:1">
             <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--lime);margin-bottom:5px">🧘 Cool Down</div>
-            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8">${cooldownExs.map(e=>e.name).map(esc).join('<br>')}</div>
+            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8">${cooldownExs.map(e=>esc(e.name||'')).join('<br>')}</div>
           </div>
         </div>
         <button class="set-done-btn ${cooldownDone?'done':''}" onclick="toggleSectionDone('cooldown')"
@@ -12746,7 +12746,7 @@ function wlbUpdatePreview() {
   const fmtHtml = '<div style="font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:var(--cf-green);margin-bottom:8px">' + esc(header) + '</div>';
 
   const mvToLine = mv => {
-    if (!mv.name && !mv.reps) return esc(null);
+    if (!mv.name && !mv.reps) return null;
     const wt = mv.weight ? ' @ ' + mv.weight + ' ' + wtUnit : '';
     const unit = mv.unit && mv.unit !== 'reps' ? ' ' + mv.unit : '';
     return '<div style="display:flex;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px solid var(--border)">'
