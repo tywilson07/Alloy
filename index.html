@@ -3740,17 +3740,26 @@ async function resumeWorkout(ds, name) {
   await openDraft(draft);
   startIfLoaded(draft.screen || 0);
 }
-async function startOverWorkout(ds, name) {
-  if (!await confirmModal('Start over? The sets you checked off so far will be cleared.', {okText:'Start Over'})) return;
+async function deleteDraft(ds, name) {
+  const draft = draftsFor(ds).find(d => sameDraft(d, ds, name));
+  const done = (draft?.exercises||[]).flatMap(e=>e.sets||[]).filter(s=>s.done).length;
+  const planned = getPlannedWorkouts(ds).some(p=>p.name===name) || (_calAssigned[ds]||[]).some(a=>a.workout_name===name);
+  const msg = 'Delete this unfinished workout?' + (done ? ` The ${done} set${done!==1?'s':''} you checked off won't be saved.` : '')
+    + (planned ? ' It stays on the calendar, so you can still do it later.' : '');
+  if (!await confirmModal(msg)) return false;
   clearDraft(ds, name);
-  renderDayPanel(ds);
+  toast('Workout deleted');
+  return true;
+}
+async function deleteDraftFromCard(ds, name) {
+  if (await deleteDraft(ds, name)) renderDayPanel(ds);
 }
 function resumeButtons(draft) {
   const args = `'${escJs(draft.date)}','${escJs(draft.dayName||'')}'`, done = setsDoneText(draft.exercises);
   return `<button class="btn btn-primary btn-full" style="font-size:15px;padding:13px" onclick="resumeWorkout(${args})">▶ Resume Workout</button>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px">
       <span style="font-size:12.5px;font-weight:700;color:var(--text-secondary)">${esc(done)}</span>
-      <button class="btn btn-ghost btn-sm" style="min-height:36px" onclick="startOverWorkout(${args})">Start over</button>
+      <button class="btn btn-ghost btn-sm" style="min-height:36px" onclick="deleteDraftFromCard(${args})">Delete</button>
     </div>`;
 }
 
@@ -5026,9 +5035,33 @@ async function confirmMoveWorkout(workoutId, fromDate, toDate) {
 }
 
 async function deleteLog(ds, id){
-  if(!await confirmModal('Delete this workout?')) return;
-  try{await db('workouts','DELETE',null,`?id=eq.${id}&user_id=eq.${currentUser.id}`);renderCalendar();toast('Deleted');}
+  if(!await confirmModal('Delete this workout? Any records it set go too.')) return;
+  try{
+    const w=(_calWorkouts[ds]||[]).find(x=>String(x.id)===String(id));
+    await db('workouts','DELETE',null,`?id=eq.${id}&user_id=eq.${currentUser.id}`);
+    if(w) await removeAutoRecords(w);
+    renderCalendar();toast('Deleted');
+  }
   catch(e){toast('Delete failed');console.error(e);}
+}
+// Take back the records the app added by itself for a deleted workout. Ones typed in by hand stay.
+async function removeAutoRecords(w){
+  try{
+    const me=`user_id=eq.${currentUser.id}`;
+    const others=await db('workouts','GET',null,`?${me}&select=date,exercises&order=date.desc&limit=200`)||[];
+    const lifts=exs=>(exs||[]).filter(e=>e.type==='strength'&&e.name).map(e=>e.name);
+    const sameDay=new Set(others.filter(o=>o.date===w.date).flatMap(o=>lifts(o.exercises)));
+    const auto=await db('maxes','GET',null,`?${me}&date=eq.${w.date}&cat=in.(Auto-Detected,Estimated)&select=id,name,cat`)||[];
+    const names=lifts(w.exercises);
+    for(const m of auto.filter(m=>names.includes(m.name)&&!sameDay.has(m.name))){
+      await db('maxes','DELETE',null,`?id=eq.${m.id}&${me}`);
+      if(m.cat!=='Estimated') continue;
+      // There's only ever one estimate per lift, so work it out again from the workout before
+      const prev=others.find(o=>(o.exercises||[]).some(e=>e.name===m.name&&(e.sets||[]).some(s=>s.done&&estimate1RM(s.w,s.r)>0)));
+      if(prev) await logEstimatedMaxes(prev.exercises.filter(e=>e.name===m.name),prev.date);
+    }
+    if(auto.length) await loadPctMaxes(true);
+  }catch(e){console.error('record cleanup failed',e);}
 }
 
 async function deleteAssignment(id){
@@ -6993,7 +7026,8 @@ function wmExit() {
         ${editing ? `<button class="btn btn-white btn-full sheet-btn" onclick="wmFinish()">Save Changes</button>
           <button class="btn btn-white btn-full sheet-btn" onclick="wmHide()">Leave Without Saving</button>`
         : `${anyDone ? `<button class="btn btn-white btn-full sheet-btn" onclick="wmFinish()">Finish &amp; Save</button>` : ''}
-          <button class="btn btn-white btn-full sheet-btn" onclick="wmSaveForLater()">Save for Later</button>`}
+          <button class="btn btn-white btn-full sheet-btn" onclick="wmSaveForLater()">Save for Later</button>
+          <button class="btn btn-danger btn-full sheet-btn" onclick="wmDelete()">Delete Workout</button>`}
         <button class="btn btn-ghost btn-full sheet-btn" style="margin-bottom:0" onclick="exitWorkoutMode()">Add or Remove Exercises</button>
       </div>
     </div>`;
@@ -7005,6 +7039,12 @@ function wmSaveForLater() {
   wmHide();
   renderDayPanel(selectedDate);
   toast('Saved for later on this phone');
+}
+async function wmDelete() {
+  if (!await deleteDraft(_logDate, _logDayName)) return;
+  _logExercises = []; _savedNote = '';
+  wmHide();
+  renderDayPanel(selectedDate);
 }
 function wmFinish() {
   exitWorkoutMode();
@@ -9072,7 +9112,7 @@ function renderHelp() {
             <li><strong>Prev / Next buttons</strong> — alternative to swiping</li>
             <li><strong>"🏆 Finish & Save"</strong> replaces Next on the last exercise</li>
             <li><strong>🎉 Completion celebration</strong> — finishing a workout triggers a confetti burst on the completion screen. You've earned it.</li>
-            <li><strong>✕ Exit</strong> — keep going, finish and save, or save it for later. A workout saved for later shows <strong>▶ Resume Workout</strong> on that day for a week, on the same phone</li>
+            <li><strong>✕ Exit</strong> — keep going, finish and save, save it for later, or delete it. A workout saved for later shows <strong>▶ Resume Workout</strong> on that day for a week, on the same phone</li>
           </ul>
         </div>
       </div>
